@@ -1,0 +1,23 @@
+{
+  "version": "0.1",
+  "fixture": "offline-effect-v0.1",
+  "synthetic": true,
+  "python": "3.11–3.14",
+  "cli": "tracevity==0.5.10",
+  "archive": "https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/offline-fixture-v0.1/tracevity-offline-effect-v0.1.zip",
+  "checksum": "https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/offline-fixture-v0.1/SHA256SUMS",
+  "sha256": "f2d5461769d26a83a743a0c12e7afaf1193c47966800717c99ec8baf9f4614f4",
+  "archiveDirectory": "tracevity-offline-effect-v0.1",
+  "inputs": {
+    "traceManifest": "matched/manifest.json",
+    "requirements": "requirements.json",
+    "destinationEvidence": "destination-evidence.json"
+  },
+  "command": "tracevity inspect --manifest matched/manifest.json --requirements requirements.json --evidence destination-evidence.json --out matched-report.json",
+  "expected": {
+    "exitCode": 0,
+    "requirementResult": "REQUIREMENTS_SATISFIED",
+    "externalEffectState": "ESTABLISHED"
+  },
+  "proofLimits": "Checks the exact tool-call ID join to a separate synthetic destination record. MCP conformance, authorization, trace retention, and settlement require their own evidence."
+}

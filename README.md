@@ -14,7 +14,15 @@ MLflow Tracing 3.15.2
 
 It demonstrates a narrow but consequential result: the GitHub action can still happen and the OTLP can still be valid while a release loses the identifier needed to reconstruct the external effect.
 
-To see how a missing action ID affects Gate using synthetic data, follow the [offline quickstart](https://tracevity.com/quickstart/#local-step). The [versioned fixture manifest](https://tracevity.com/examples/offline-effect/v0.1/manifest.json) describes the inputs and expected results.
+## Start with the offline fixture
+
+[Download the ZIP from GitHub](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/offline-fixture-v0.1/tracevity-offline-effect-v0.1.zip)
+and [its SHA-256 checksum](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/offline-fixture-v0.1/SHA256SUMS).
+The [offline bootstrap](offline/v0.1/README.md) shows one local Inspect command and the expected result. Its
+[versioned JSON](offline/v0.1/bootstrap.json) provides the same download and checksum contract for scripts.
+The fixture uses a synthetic OpenTelemetry trace and a separate destination record and requires no GitHub issue or workflow run.
+
+To apply the check to an export you already have, follow the [own-trace quickstart](https://tracevity.com/quickstart/#capture).
 
 ## Run the public black-box workflow
 
