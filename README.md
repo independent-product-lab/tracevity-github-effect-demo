@@ -1,5 +1,13 @@
 # Tracevity GitHub external-effect demonstration
 
+<a href="https://tracevity.com/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/brand/tracevity-lockup-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset=".github/brand/tracevity-lockup-light.svg">
+    <img alt="Tracevity home" src=".github/brand/tracevity-readme.png" width="160">
+  </picture>
+</a>
+
 This public reference workflow exercises one exact path:
 
 ```text
