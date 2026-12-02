@@ -1,0 +1,775 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tracevity:gh-aw-comment-completion:1",
+  "title": "gh-aw comment request-to-record completion report v1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "profile": {
+      "const": "gh-aw-1.4.2-add-comment"
+    },
+    "expected": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$"
+        },
+        "pr": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "operation": {
+          "type": "string"
+        },
+        "object": {
+          "type": "string"
+        },
+        "tool_call_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_:-]{1,200}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workflow": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "last_attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "claim_scope": {
+          "enum": [
+            "historical_snapshot",
+            "fresh_destination"
+          ]
+        },
+        "body_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "request_body_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "tool_call_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_:-]{1,200}$"
+        },
+        "output_id": {
+          "type": "string",
+          "pattern": "^so_[A-Za-z0-9_-]{12}$"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "coverage": {
+      "type": "object",
+      "properties": {
+        "attempts_inspected": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "uniqueItems": true
+        },
+        "missing_attempts": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "uniqueItems": true
+        },
+        "input_gaps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "last_attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "workflow": {
+          "type": "string"
+        },
+        "safe_outputs_states": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "action_required",
+              "cancelled",
+              "failure",
+              "in_progress",
+              "neutral",
+              "queued",
+              "skipped",
+              "stale",
+              "startup_failure",
+              "success",
+              "timed_out",
+              "unknown"
+            ]
+          },
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          }
+        }
+      },
+      "required": [
+        "attempts_inspected",
+        "missing_attempts",
+        "input_gaps"
+      ],
+      "additionalProperties": false
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "workflow_inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "role": {
+                "enum": [
+                  "session",
+                  "executions",
+                  "items",
+                  "workflow",
+                  "local_input"
+                ]
+              },
+              "source": {
+                "enum": [
+                  "agent",
+                  "safe-outputs-items",
+                  "workflow"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "USER_PROVIDED",
+                  "NOT_SUPPLIED",
+                  "ACQUISITION_UNAVAILABLE"
+                ]
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "observed_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "archive_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "artifact_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "endpoint": {
+                "type": "string",
+                "pattern": "^https://api\\.github\\.com/repos/"
+              }
+            },
+            "required": [
+              "role",
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "destination": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "NOT_ACQUIRED",
+                "PROVIDER_ACQUIRED",
+                "USER_PROVIDED",
+                "ACQUISITION_UNAVAILABLE"
+              ]
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "source": {
+              "const": "saved_comment"
+            },
+            "endpoint": {
+              "type": "string",
+              "pattern": "^https://api\\.github\\.com/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/comments/[1-9][0-9]*$"
+            },
+            "observed_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "http_status": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "PROVIDER_ACQUIRED"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              "then": {
+                "required": [
+                  "sha256",
+                  "observed_at",
+                  "endpoint",
+                  "http_status"
+                ],
+                "properties": {
+                  "http_status": {
+                    "const": 200
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "USER_PROVIDED"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              "then": {
+                "required": [
+                  "sha256"
+                ]
+              }
+            }
+          ]
+        },
+        "bundle": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "USER_PROVIDED"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "kind",
+            "sha256"
+          ],
+          "additionalProperties": false
+        },
+        "expectation": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "USER_PROVIDED"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "kind",
+            "sha256"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "workflow_inputs",
+        "destination"
+      ],
+      "additionalProperties": false
+    },
+    "candidates": {
+      "type": "object",
+      "properties": {
+        "tool_call_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "output_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "comment_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "uniqueItems": true
+        },
+        "destination_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "cross_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "job_comment_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "first_success_explained": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "attempt",
+          "job_comment_id",
+          "first_success_explained"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "checked": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "declared_producer_scope",
+          "original_request_and_queue_ack",
+          "execution_to_item_within_inspected_attempts",
+          "destination_identity_and_target",
+          "exact_content",
+          "fresh_destination",
+          "request_to_record",
+          "receipt_authenticity",
+          "unlogged_writes",
+          "semantic_content_quality"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "unchecked": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "declared_producer_scope",
+          "original_request_and_queue_ack",
+          "execution_to_item_within_inspected_attempts",
+          "destination_identity_and_target",
+          "exact_content",
+          "fresh_destination",
+          "request_to_record",
+          "receipt_authenticity",
+          "unlogged_writes",
+          "semantic_content_quality"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "trace_linkage": {
+      "const": "NOT_EVALUATED"
+    },
+    "request_to_record": {
+      "enum": [
+        "NOT_ESTABLISHED",
+        "AWAITING_EXECUTION",
+        "ESTABLISHED"
+      ]
+    },
+    "verdict": {
+      "enum": [
+        "ESTABLISHED",
+        "PENDING",
+        "MISSING_EVIDENCE",
+        "ACQUISITION_UNAVAILABLE",
+        "AMBIGUOUS",
+        "CONTRADICTORY",
+        "INVALID_INPUT",
+        "UNSUPPORTED",
+        "INTERNAL_ERROR"
+      ]
+    },
+    "exit_code": {
+      "enum": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        70
+      ]
+    },
+    "allowed_claim": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9_]+$"
+      },
+      "minItems": 1
+    },
+    "next_evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "profile",
+    "expected",
+    "request",
+    "coverage",
+    "provenance",
+    "candidates",
+    "cross_checks",
+    "checked",
+    "unchecked",
+    "trace_linkage",
+    "request_to_record",
+    "verdict",
+    "exit_code",
+    "allowed_claim",
+    "reasons",
+    "next_evidence"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "ESTABLISHED"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "exit_code": {
+            "const": 0
+          },
+          "request_to_record": {
+            "const": "ESTABLISHED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "PENDING"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "exit_code": {
+            "const": 3
+          },
+          "request_to_record": {
+            "const": "AWAITING_EXECUTION"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "MISSING_EVIDENCE"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "exit_code": {
+            "const": 3
+          },
+          "request_to_record": {
+            "const": "NOT_ESTABLISHED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "ACQUISITION_UNAVAILABLE"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "exit_code": {
+            "const": 3
+          },
+          "request_to_record": {
+            "const": "NOT_ESTABLISHED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "AMBIGUOUS"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "exit_code": {
+            "const": 3
+          },
+          "request_to_record": {
+            "const": "NOT_ESTABLISHED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "CONTRADICTORY"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "exit_code": {
+            "const": 2
+          },
+          "request_to_record": {
+            "const": "NOT_ESTABLISHED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "INVALID_INPUT"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "exit_code": {
+            "const": 4
+          },
+          "request_to_record": {
+            "const": "NOT_ESTABLISHED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "UNSUPPORTED"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "exit_code": {
+            "const": 5
+          },
+          "request_to_record": {
+            "const": "NOT_ESTABLISHED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "INTERNAL_ERROR"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "exit_code": {
+            "const": 70
+          },
+          "request_to_record": {
+            "const": "NOT_ESTABLISHED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "ESTABLISHED"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "request": {
+            "required": [
+              "tool_call_id",
+              "output_id"
+            ]
+          },
+          "coverage": {
+            "properties": {
+              "missing_attempts": {
+                "maxItems": 0
+              },
+              "input_gaps": {
+                "maxItems": 0
+              },
+              "attempts_inspected": {
+                "minItems": 1
+              }
+            }
+          },
+          "checked": {
+            "contains": {
+              "const": "request_to_record"
+            }
+          },
+          "expected": {
+            "required": [
+              "repository",
+              "workflow",
+              "pr",
+              "run_id",
+              "last_attempt",
+              "claim_scope",
+              "operation",
+              "object"
+            ]
+          },
+          "provenance": {
+            "properties": {
+              "destination": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "USER_PROVIDED",
+                      "PROVIDER_ACQUIRED"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

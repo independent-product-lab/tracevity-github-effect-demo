@@ -1,4 +1,10 @@
-# Tracevity GitHub external-effect demonstration
+# Did this agent post the GitHub comment it promised?
+
+[Run the offline example](examples/gh-aw-comment-completion/README.md#run-the-offline-example) · [Verify an existing workflow](examples/gh-aw-comment-completion/README.md#verify-an-existing-workflow)
+
+A deferred `add_comment` can return success while GitHub is still waiting to create the comment. Follow the selected tool call through its execution and item receipts to the exact comment on the intended pull request. The offline example shows what happens when you supply another real comment on that same PR.
+
+## Immediate-write OpenTelemetry demo
 
 <a href="https://tracevity.com/">
   <picture>
@@ -22,7 +28,7 @@ MLflow Tracing 3.15.2
 
 It demonstrates a narrow but consequential result: the GitHub action can still happen and the OTLP can still be valid while a release loses the identifier needed to reconstruct the external effect.
 
-## Start with the offline fixture
+### Start with the offline trace fixture
 
 [Download the ZIP from GitHub](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/offline-fixture-v0.1/tracevity-offline-effect-v0.1.zip)
 and [its SHA-256 checksum](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/offline-fixture-v0.1/SHA256SUMS).
@@ -32,7 +38,7 @@ The fixture uses a synthetic OpenTelemetry trace and a separate destination reco
 
 To apply the check to an export you already have, follow the [own-trace quickstart](https://tracevity.com/quickstart/#capture).
 
-## Run the public black-box workflow
+### Run the public black-box workflow
 
 1. Fork or clone this repository into a GitHub repository where Actions may comment on issues.
 2. Create one issue and note its number.
@@ -44,13 +50,13 @@ The workflow installs `tracevity==0.5.10` from public PyPI and `mlflow-tracing==
 
 ## Expected outcomes
 
-| Run | GitHub comment | Valid MLflow OTLP | Comment ID retained in trace | Reconstruction | Gate |
+| Run | GitHub comment | Valid MLflow OTLP | Dedicated structured operation ID | Reconstruction | Gate |
 | --- | --- | --- | --- | --- | --- |
 | Baseline | created | yes | yes | external effect established to the declared assurance | baseline |
-| Broken | created | yes | no | destination record exists but cannot be joined | `FAIL_RECONSTRUCTION_REGRESSION` |
+| Broken | created | yes | no | tool output contains the ID, but the structured association is missing | `FAIL_RECONSTRUCTION_REGRESSION` |
 | Repaired | created | yes | yes | exact join restored | `PASS` |
 
-The successful report says that Tracevity read an external GitHub destination record and correlated it to the trace by exact comment ID. The adapter acquisition is a provider API read, not cryptographic authenticity proof. TLS, ETag, and GitHub request identifiers do not make the record signed or independently verifiable.
+In all three variants, the tool output includes `comment_id`. The broken variant omits `tracevity.external.operation.id`, the dedicated structured field used by this release check. Inspect evaluates record-to-span association. Request linkage was not evaluated. Gate checks for regression against a baseline. A pass can preserve the same evidence gap in both versions. The adapter acquisition is a provider API read, not cryptographic authenticity proof. TLS, ETag, and GitHub request identifiers do not make the record signed or independently verifiable.
 
 ## Command-specific network model
 

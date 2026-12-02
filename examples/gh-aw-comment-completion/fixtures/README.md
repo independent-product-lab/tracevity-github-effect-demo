@@ -1,0 +1,16 @@
+# Receipt and destination fixture provenance
+
+These small projections preserve the observed identifiers and the shapes the verifier consumes. The tool input body is synthetic. Destination bodies, session transcripts, agent prompts and unrelated artifact contents are omitted.
+
+| Record | Original source and fields used |
+| --- | --- |
+| Selected request | The Copilot `tool.execution_start` event in `agent-session.jsonl` records the tool name, call ID, arguments and PR. The `tool.execution_complete` event records the same name and call ID, success flag, and a JSON **string** inside `data.result.content`. That string carries the server-assigned `output_id`. [Agent artifact](https://github.com/github/gh-aw-firewall/actions/runs/46764076028/artifacts/15549432637) |
+| Successful execution | `safe-output-executions.jsonl` joins the selected output ID to a successful, non-staged add-comment URL. [Safe-output receipts](https://github.com/github/gh-aw-firewall/actions/runs/46764076028/artifacts/15548324411) |
+| Item | `safe-output-items.jsonl` identifies the comment through its URL, numeric ID, provider, repository, PR number and nested target. The item has no output ID. [Safe-output receipts](https://github.com/github/gh-aw-firewall/actions/runs/46764076028/artifacts/15548324411) |
+| Run and create semantics | Run 46764076028, attempt 1, workflow at `042d0eaa3fc7b870bdd7b7dd384b677068a22566`. The compiled producer uses gh-aw 1.4.2. Its add-comment configuration uses hide-older-comments. Its selected request specifies the PR and has no status target or comment ID. [Producer source](https://github.com/github/gh-aw-firewall/blob/042d0eaa3fc7b870bdd7b7dd384b677068a22566/.github/workflows/smoke-otel-tracing.md) · [Compiled producer](https://github.com/github/gh-aw-firewall/blob/042d0eaa3fc7b870bdd7b7dd384b677068a22566/.github/workflows/smoke-otel-tracing.lock.yml) |
+| Result comment | GitHub returned ID 7328836108 and its API, issue and HTML URLs for PR 12481. Its creation timestamp was 2026-12-01T23:06:55Z. [Result comment](https://github.com/github/gh-aw-firewall/pull/12481#issuecomment-7328836108) |
+| Other real comment | GitHub returned ID 7328433959 and the same PR target. Its creation timestamp was 2026-12-01T22:51:57Z. The selected execution names the result comment above. [Workflow status comment](https://github.com/github/gh-aw-firewall/pull/12481#issuecomment-7328433959) |
+
+The expectation selects the original request before either destination file is opened. The offline pair uses the two saved projections. Its manifest hashes identify fixture bytes, which differ from the full producer files. `result-expected.json` and `status-expected.json` specify the decision, allowed claim, reasons and exit expected in each case. The versioned report schema also describes coverage, candidate identifiers, evidence gaps and input provenance.
+
+Matching identifiers and consistent receipts establish the represented linkage within the inspected attempts. Receipt authenticity, unlogged writes, collector delivery and semantic quality remain unchecked. A new model-generated call ID represents a separate request. Body comparisons require the SHA-256 of the entire expected GitHub body in UTF-8, including any producer footer, whitespace and final newline. The verifier performs no normalization.

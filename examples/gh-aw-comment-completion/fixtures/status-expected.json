@@ -1,0 +1,8 @@
+{
+  "verdict": "CONTRADICTORY",
+  "exit_code": 2,
+  "allowed_claim": "Cannot confirm. The supplied comment differs from comment 7328836108 selected by the execution receipt.",
+  "reasons": [
+    "WRONG_COMMENT"
+  ]
+}

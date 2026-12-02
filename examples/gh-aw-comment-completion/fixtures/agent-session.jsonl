@@ -1,0 +1,2 @@
+{"type":"tool.execution_start","data":{"toolCallId":"toolu_01YFchigJYZMB1qWT3BUf3JR","toolName":"safeoutputs-add_comment","arguments":{"item_number":"12481","body":"Synthetic result for the offline fixture."}}}
+{"type":"tool.execution_complete","data":{"toolCallId":"toolu_01YFchigJYZMB1qWT3BUf3JR","toolName":"safeoutputs-add_comment","success":true,"result":{"content":"{\"result\":\"success\",\"temporary_id\":\"aw_Bu59LhOF\",\"comment\":\"#aw_Bu59LhOF\",\"output_id\":\"so_w9g4tk0QRomG\"}"}}}

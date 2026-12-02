@@ -1,0 +1,29 @@
+{
+  "profile": "gh-aw-1.4.2-add-comment",
+  "repository": "github/gh-aw-firewall",
+  "workflow": ".github/workflows/smoke-otel-tracing.lock.yml",
+  "run_id": "46764076028",
+  "create_only": true,
+  "attempts": [
+    {
+      "number": 1,
+      "state": "success",
+      "session": {
+        "path": "agent-session.jsonl",
+        "source": "agent",
+        "sha256": "8c0e72a3091a8ec9a0f5d12871ccb3ef0d3f368df2a1799fdd530279bc2530fc"
+      },
+      "executions": {
+        "path": "safe-output-executions.jsonl",
+        "source": "safe-outputs-items",
+        "sha256": "da779b5a5d1018ab84ba1281533dee5061dad5e1a30931835d09a310ce957350"
+      },
+      "items": {
+        "path": "safe-output-items.jsonl",
+        "source": "safe-outputs-items",
+        "sha256": "42d7762bc1f49143e9bc85844987ca0d0ad1f334ba5c9c0c83ed36c61378aaca"
+      },
+      "job_comment_id": 7328836108
+    }
+  ]
+}
