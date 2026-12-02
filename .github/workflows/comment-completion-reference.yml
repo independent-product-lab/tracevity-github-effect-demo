@@ -1,0 +1,43 @@
+name: Comment completion reference
+on:
+  pull_request:
+    paths:
+      - examples/gh-aw-comment-completion/**
+      - .github/workflows/comment-completion-reference.yml
+  push:
+    paths:
+      - examples/gh-aw-comment-completion/**
+      - .github/workflows/comment-completion-reference.yml
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Reproduce the offline claims and run the contract and integration tests
+        run: |
+          example=examples/gh-aw-comment-completion
+          python3 "$example/verify.py" --example
+          python3 -m unittest discover -v -s "$example"
+      - name: Verify the pinned Linux compiler and reproduce the checked-in lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          compiler="$RUNNER_TEMP/gh-aw"
+          curl --fail --silent --show-error --location \
+            https://github.com/github/gh-aw/releases/download/v1.4.2/linux-amd64 -o "$compiler"
+          echo "b7dcb28921e7c55a28e07b19356fa20bea74e6de330b79955aded31314f90430  $compiler" | sha256sum -c -
+          chmod +x "$compiler"
+          "$compiler" --version
+          project="$RUNNER_TEMP/consumer"
+          cp -R examples/gh-aw-comment-completion/consumer "$project"
+          rm "$project/.github/workflows/comment-producer.lock.yml"
+          git -C "$project" init -q
+          git -C "$project" remote add origin https://github.com/independent-product-lab/tracevity-github-effect-demo.git
+          (cd "$project" && "$compiler" compile --validate comment-producer)
+          cmp "$project/.github/workflows/comment-producer.lock.yml" \
+            examples/gh-aw-comment-completion/consumer/.github/workflows/comment-producer.lock.yml

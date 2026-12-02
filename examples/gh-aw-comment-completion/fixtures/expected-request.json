@@ -1,0 +1,11 @@
+{
+  "repository": "github/gh-aw-firewall",
+  "pr": 12481,
+  "operation": "create",
+  "object": "github.issue_comment",
+  "tool_call_id": "toolu_01YFchigJYZMB1qWT3BUf3JR",
+  "workflow": ".github/workflows/smoke-otel-tracing.lock.yml",
+  "run_id": "46764076028",
+  "last_attempt": 1,
+  "claim_scope": "historical_snapshot"
+}
