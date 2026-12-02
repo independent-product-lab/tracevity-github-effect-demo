@@ -67,3 +67,28 @@ tracevity evidence github issue-comment --repo example/maintenance --issue-numbe
 ```
 
 On a file import, `--observed-at` controls the timestamp assigned by the importer. It does not establish when GitHub returned the original bytes. GitHub's created/updated timestamps describe the comment itself. Preserve the independently recorded acquisition time, or its unknown age, in the provenance manifest.
+
+## Exercise the lifecycle
+
+Run `python3 lifecycle.py --out-dir lifecycle-out` from the unpacked reference, or add `--case CASE` for one row below. Every case is an explicitly controlled change to the small sanitized example. Each decision runs the actual verifier subprocess and a separate disposable checklist program. The driver exits zero when all its assertions pass. Each case's `completion-report.v1.json`, `completion-decision.v1.json`, `note.md` and `checklist-action.json` hold its individual result. `lifecycle-results.json` records the alteration, reason, full generated note, follow-up, exits and observed state together.
+
+| Case | Evaluator reason | Verifier / consumer exit | Expected note and next step |
+| --- | --- | --- | --- |
+| intended | EXACT_REQUEST_TO_RECORD | 0 / 0 | The saved snapshot matches the selected comment. Advance the checklist. |
+| wrong-same-pr | WRONG_COMMENT | 2 / 2 | The supplied comment is a different real record on the same PR. Investigate the selected ID. |
+| acknowledged-queue | QUEUED_ACKNOWLEDGED | 3 / 3 | The in-progress producer acknowledged the queue. Recheck once after terminal receipts exist. |
+| terminal-missing | INCOMPLETE_RECEIPTS | 3 / 3 | The producer finished without the required receipts. Investigate missing evidence. |
+| repeated-one-id | EXACT_REQUEST_TO_RECORD | 0 / 0 | Repeated receipts identify one distinct comment in the supplied coverage. Advance this scoped item. |
+| two-distinct-ids | MULTIPLE_DISTINCT_COMMENTS | 2 / 2 | Two distinct successful writes belong to the selected request. Review both IDs and reconcile the duplicate. |
+| lookalike-rerun | NO_SUCCESSFUL_EXECUTION | 3 / 3 | A later call with the same text succeeded under a different ID. Locate a successful execution for the original. |
+| ambiguous | MULTIPLE_ORIGINAL_REQUESTS | 3 / 3 | Two starts match the independent criterion. Select the original ID before reading a destination. |
+| missing-attempt | INCOMPLETE_ATTEMPT_COVERAGE | 3 / 3 | An eligible attempt is absent. Obtain its native evidence. |
+| conflict-with-gap | MULTIPLE_DISTINCT_COMMENTS | 2 / 2 | Two known writes conflict and attempt 3 is missing. Investigate the IDs and retrieve the missing attempt. |
+| archive-401 | HTTP_401 | 3 / 3 | An archive read required authorization. Obtain authorized read access to the named record. |
+| rejected-hash | INVALID_DATA | 4 / 4 | The member fails the recorded hash. Reacquire or correct the assignment. |
+| saved-needs-fresh | EXACT_REQUEST_TO_RECORD | 0 / 3 | Saved identity is established. Obtain a fresh exact-record read for the stronger policy. |
+| body-required | EXACT_REQUEST_TO_RECORD | 0 / 3 | Identity is established. Predeclare and verify the entire expected destination body. |
+| exact-body | EXACT_REQUEST_TO_RECORD | 0 / 0 | The selected record and complete expected body agree. Advance this item. |
+| producer-origin | EXACT_REQUEST_TO_RECORD | 0 / 3 | Local receipts establish the scoped link. Acquire producer records through the authenticated path for this policy. |
+
+A fixture runner's green exit describes its assertions. An individual held item keeps its own nonzero exit. Repeated receipts for one recorded ID do not establish global exactly-once behavior.

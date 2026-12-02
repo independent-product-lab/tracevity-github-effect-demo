@@ -123,6 +123,24 @@ def decision_for(inv, raw, policy):
     verdict = report["verdict"]
     if verdict not in ("ESTABLISHED", "PENDING"):
         result.update(consumer_exit=code, decision_reason="VERIFIER_WITHHELD")
+        ids = report["candidates"].get("comment_ids", [])
+        if (
+            verdict == "CONTRADICTORY"
+            and "WRONG_COMMENT" in result["reasons"]
+            and len(ids) == 1
+        ):
+            result["next_evidence"] = [
+                f"Obtain comment {ids[0]}, identified by the selected execution receipt, and compare its PR."
+            ]
+        if (
+            verdict == "CONTRADICTORY"
+            and "MULTIPLE_DISTINCT_COMMENTS" in result["reasons"]
+        ):
+            result["next_evidence"] = [
+                "Inspect the recorded successful writes "
+                + ", ".join(map(str, ids))
+                + " and reconcile their ownership. Do not post another comment."
+            ]
         return result
     if not expected or report["expected"] != expected or not from_report:
         return result

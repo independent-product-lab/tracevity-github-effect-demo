@@ -151,9 +151,11 @@ class RunnerTests(unittest.TestCase):
         step = JOB.split("        id: completion\n        run: |\n")[1].split(
             "\n        env:"
         )[0]
-        self.assertIn("examples/gh-aw-comment-completion/decision.py --workflow-task", step)
+        self.assertIn(
+            "examples/gh-aw-comment-completion/decision.py --workflow-task", step
+        )
         self.assertIn("--github-read --policy fresh --producer-origin provider", step)
-        self.assertIn('completion-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT', step)
+        self.assertIn("completion-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT", step)
         self.assertIn("--allow-tool safeoutputs", LOCK.decode())
         self.assertNotIn("GH_AW_MCP_CLI_SERVERS_LIST", LOCK.decode())
 
@@ -171,7 +173,14 @@ class RunnerTests(unittest.TestCase):
                 return_value=(FIXTURES / saved).read_bytes(),
             ) as get,
         ):
-            args = ["--workflow-task", "--github-read", "--out", str(report), "--summary", str(summary)]
+            args = [
+                "--workflow-task",
+                "--github-read",
+                "--out",
+                str(report),
+                "--summary",
+                str(summary),
+            ]
             self.assertEqual(runner.main(args), code)
         obj = json.loads(report.read_bytes())
         self.assertEqual((obj["verdict"], obj["exit_code"]), (verdict, code))

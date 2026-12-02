@@ -83,20 +83,37 @@ def terminal_transport(work, args, path):
     if path == root + "/artifacts?per_page=100&page=1":
         res = subprocess.run(real, capture_output=True, check=True)
         listing = json.loads(res.stdout)
-        if listing["total_count"] != len(listing["artifacts"]) or len(listing["artifacts"]) >= 100:
+        if (
+            listing["total_count"] != len(listing["artifacts"])
+            or len(listing["artifacts"]) >= 100
+        ):
             raise RuntimeError("Expected one complete artifact-list page")
         hidden = [a for a in listing["artifacts"] if a["name"] == "safe-outputs-items"]
         agents = [a for a in listing["artifacts"] if a["name"] == "agent"]
         if len(hidden) != 1 or len(agents) != 1:
-            raise RuntimeError("Expected the genuine current agent and terminal receipt archives")
-        store(work / "archives.json", {"omitted_artifact": {k: hidden[0][k] for k in ("id","name","digest")},
-                                     "retained_agent_artifact": {k: agents[0][k] for k in ("id","name","digest")}})
-        listing["artifacts"] = [a for a in listing["artifacts"] if a["name"] != "safe-outputs-items"]
+            raise RuntimeError(
+                "Expected the genuine current agent and terminal receipt archives"
+            )
+        store(
+            work / "archives.json",
+            {
+                "omitted_artifact": {k: hidden[0][k] for k in ("id", "name", "digest")},
+                "retained_agent_artifact": {
+                    k: agents[0][k] for k in ("id", "name", "digest")
+                },
+            },
+        )
+        listing["artifacts"] = [
+            a for a in listing["artifacts"] if a["name"] != "safe-outputs-items"
+        ]
         listing["total_count"] = len(listing["artifacts"])
         print(json.dumps(listing))
         return 0
-    allowed = {root, f"{root}/attempts/1/jobs?per_page=100&page=1",
-               f"{repo}/contents/{LOCK}?ref={os.environ['GITHUB_WORKFLOW_SHA']}"}
+    allowed = {
+        root,
+        f"{root}/attempts/1/jobs?per_page=100&page=1",
+        f"{repo}/contents/{LOCK}?ref={os.environ['GITHUB_WORKFLOW_SHA']}",
+    }
     meta = work / "archives.json"
     if meta.exists():
         identifier = json.loads(meta.read_bytes())["retained_agent_artifact"]["id"]
@@ -110,31 +127,56 @@ def terminal_transport(work, args, path):
 
 def owned_terminal(out):
     """Exercise the actual compiled consumer after the native producer has ended."""
-    if (os.environ.get("GITHUB_REPOSITORY_ID") != "1352945937"
-            or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
-            or os.environ.get("SELECTION_STATUS") != "SELECTED"
-            or os.environ.get("SAFE_OUTPUTS_STATE") != "success"):
-        raise RuntimeError("Use a fresh successful first attempt in the owned demo with its nominated original")
+    if (
+        os.environ.get("GITHUB_REPOSITORY_ID") != "1352945937"
+        or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
+        or os.environ.get("SELECTION_STATUS") != "SELECTED"
+        or os.environ.get("SAFE_OUTPUTS_STATE") != "success"
+    ):
+        raise RuntimeError(
+            "Use a fresh successful first attempt in the owned demo with its nominated original"
+        )
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         real = shutil.which("gh")
         if real is None:
             raise RuntimeError("GitHub CLI required for this hosted read")
         (work / "gh").symlink_to(Path(__file__).resolve())
-        env = {**os.environ, "PATH": str(work) + os.pathsep + os.environ["PATH"],
-               "QUALIFICATION_TRANSPORT": str(work), "QUALIFICATION_OWNED_TERMINAL": "1",
-               "QUALIFICATION_REAL_GH": real, "RUNNER_TEMP": str(out),
-               "GITHUB_OUTPUT": str(out / "decision-outputs.txt")}
+        env = {
+            **os.environ,
+            "PATH": str(work) + os.pathsep + os.environ["PATH"],
+            "QUALIFICATION_TRANSPORT": str(work),
+            "QUALIFICATION_OWNED_TERMINAL": "1",
+            "QUALIFICATION_REAL_GH": real,
+            "RUNNER_TEMP": str(out),
+            "GITHUB_OUTPUT": str(out / "decision-outputs.txt"),
+        }
         code, decision, report, checklist = exercise_consumer(env, out)
-        if (code != 3 or decision["verifier_exit"] != 3 or decision["action"] != "INVESTIGATE"
-                or report["verdict"] != "MISSING_EVIDENCE" or (work / "denied-gets.jsonl").exists()):
-            raise RuntimeError("Expected held terminal evidence with no destination GET attempt")
-        store(out / "receipt.json", {
-            "alteration": "Read-only projection omits the existing safe-outputs-items archive from its listing.",
-            "run": os.environ["GITHUB_RUN_ID"], "attempt": 1,
-            "input_archive_ids": json.loads((work / "archives.json").read_bytes()),
-            "destination_gets": [], "verifier_exit": decision["verifier_exit"], "consumer_exit": code,
-            "verdict": report["verdict"], "reasons": report["reasons"], "checklist": checklist})
+        if (
+            code != 3
+            or decision["verifier_exit"] != 3
+            or decision["action"] != "INVESTIGATE"
+            or report["verdict"] != "MISSING_EVIDENCE"
+            or (work / "denied-gets.jsonl").exists()
+        ):
+            raise RuntimeError(
+                "Expected held terminal evidence with no destination GET attempt"
+            )
+        store(
+            out / "receipt.json",
+            {
+                "alteration": "Read-only projection omits the existing safe-outputs-items archive from its listing.",
+                "run": os.environ["GITHUB_RUN_ID"],
+                "attempt": 1,
+                "input_archive_ids": json.loads((work / "archives.json").read_bytes()),
+                "destination_gets": [],
+                "verifier_exit": decision["verifier_exit"],
+                "consumer_exit": code,
+                "verdict": report["verdict"],
+                "reasons": report["reasons"],
+                "checklist": checklist,
+            },
+        )
     return 0
 
 
@@ -261,8 +303,14 @@ def build_transport(work, repo, run_id, ids, attempts, permitted_cid):
                     "run_id": int(run_id),
                     "id": 1000 + identifier,
                     "run_attempt": n,
-                    "status": rows["state"] if j and rows["state"] == "in_progress" else "completed",
-                    "conclusion": (None if rows["state"] == "in_progress" else rows["state"]) if j else "success",
+                    "status": rows["state"]
+                    if j and rows["state"] == "in_progress"
+                    else "completed",
+                    "conclusion": (
+                        None if rows["state"] == "in_progress" else rows["state"]
+                    )
+                    if j
+                    else "success",
                     "steps": [
                         {
                             "name": step,
@@ -337,7 +385,6 @@ def compiled_command(job, step_id):
     return "\n".join(script)
 
 
-
 def run_compiled(job, step_id, env):
     return subprocess.run(
         ["bash", "-e", "-u", "-o", "pipefail", "-c", compiled_command(job, step_id)],
@@ -385,14 +432,25 @@ def specs(scope):
     if scope.get("positive_only"):
         return
     # These classifications differ only by the recorded producer lifecycle.
-    for name, state, verdict in (("acknowledged-queue", "in_progress", "PENDING"),
-                                 ("terminal-missing", "success", "MISSING_EVIDENCE")):
+    for name, state, verdict in (
+        ("acknowledged-queue", "in_progress", "PENDING"),
+        ("terminal-missing", "success", "MISSING_EVIDENCE"),
+    ):
         rows = deepcopy(selected)
         rows.update(executions=[], items=[], state=state)
         yield name, [rows], None, verdict, 3, None
     ambiguous = deepcopy(earlier)
-    ambiguous["session"][0]["data"]["arguments"]["body"] = marker + "\n\nA different report."
-    yield "ambiguous-task-marker", [combined(ambiguous, selected)], None, "AMBIGUOUS", 3, None
+    ambiguous["session"][0]["data"]["arguments"]["body"] = (
+        marker + "\n\nA different report."
+    )
+    yield (
+        "ambiguous-task-marker",
+        [combined(ambiguous, selected)],
+        None,
+        "AMBIGUOUS",
+        3,
+        None,
+    )
     # Input-coverage regressions exercise the currently checked-out implementation.
     failed = deepcopy(selected)
     failed["state"] = "failure"
@@ -465,27 +523,50 @@ def exercise_consumer(env, dest):
     directory = dest / f"completion-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}"
     report = json.loads((directory / "completion-report.v1.json").read_bytes())
     decision = json.loads((directory / "completion-decision.v1.json").read_bytes())
-    outputs = dict(line.split("=", 1) for line in Path(env["GITHUB_OUTPUT"]).read_text().splitlines())
+    outputs = dict(
+        line.split("=", 1)
+        for line in Path(env["GITHUB_OUTPUT"]).read_text().splitlines()
+    )
     if decision["consumer_exit"] != code or str(code) != outputs["consumer_exit"]:
         raise RuntimeError("Consumer output and actual process exit differ")
-    advance = code == 0 and outputs["advance_allowed"] == "true" and outputs["consumer_exit"] == "0"
+    advance = (
+        code == 0
+        and outputs["advance_allowed"] == "true"
+        and outputs["consumer_exit"] == "0"
+    )
     # A new runner normally receives this invocation through the download-artifact step.
     shutil.copytree(directory, dest / "received-decision")
-    next_env = {**env, "ADVANCE_OUTPUT": "true" if advance else "false",
-                "DECISION_RESULT": "success" if code == 0 else "failure",
-                "CONSUMER_EXIT_OUTPUT": outputs["consumer_exit"], "INVOCATION_ID": outputs["invocation_id"],
-                "DECISION_SHA256": outputs["decision_sha256"]}
+    next_env = {
+        **env,
+        "ADVANCE_OUTPUT": "true" if advance else "false",
+        "DECISION_RESULT": "success" if code == 0 else "failure",
+        "CONSUMER_EXIT_OUTPUT": outputs["consumer_exit"],
+        "INVOCATION_ID": outputs["invocation_id"],
+        "DECISION_SHA256": outputs["decision_sha256"],
+    }
     step = "advance" if advance else "hold"
     checklist_exit = run_compiled("release_checklist", step, next_env)
     receipt = json.loads((dest / "checklist-action.json").read_bytes())
     state = json.loads((dest / "release-checklist.json").read_bytes())
-    if (receipt["exit"] != checklist_exit or checklist_exit != code or
-            receipt["state"] != state["state"] or
-            state["state"] != ("ADVANCED" if advance else "OPEN") or
-            receipt["action"] != decision["action"]):
+    if (
+        receipt["exit"] != checklist_exit
+        or checklist_exit != code
+        or receipt["state"] != state["state"]
+        or state["state"] != ("ADVANCED" if advance else "OPEN")
+        or receipt["action"] != decision["action"]
+    ):
         raise RuntimeError("Compiled checklist action, state or actual exit differs")
-    return code, decision, report, {"compiled_step": step, "exit": checklist_exit,
-                                    "state": state["state"], "action": receipt["action"]}
+    return (
+        code,
+        decision,
+        report,
+        {
+            "compiled_step": step,
+            "exit": checklist_exit,
+            "state": state["state"],
+            "action": receipt["action"],
+        },
+    )
 
 
 def run_fixture_cases(out, scope):
@@ -574,6 +655,23 @@ def run_fixture_cases(out, scope):
                 raise RuntimeError(
                     f"{name}: {report['verdict']}, {report['reasons']}, exit {code}, reads {actual}; see {dest}"
                 )
+            required_action = {"ESTABLISHED": "ADVANCE", "PENDING": "RECHECK"}.get(
+                verdict, "INVESTIGATE"
+            )
+            if (
+                decision["verifier_exit"] != desired_code
+                or decision["action"] != required_action
+            ):
+                raise RuntimeError(
+                    f"{name}: unexpected observed verifier exit or checklist action"
+                )
+            specific = {
+                "acknowledged-queue": "QUEUED_ACKNOWLEDGED",
+                "terminal-missing": "INCOMPLETE_RECEIPTS",
+                "ambiguous-task-marker": "ORIGINAL_REQUEST_AMBIGUOUS",
+            }
+            if name in specific and specific[name] not in report["reasons"]:
+                raise RuntimeError(f"{name}: the underlying reason was lost")
             if effective != ("PROVIDER_ACQUIRED" if cid else "NOT_ACQUIRED"):
                 raise RuntimeError(f"Unexpected destination provenance {effective}")
             if name == "verified-forward-download" and not any(
@@ -592,7 +690,9 @@ def run_fixture_cases(out, scope):
                 else "no destination read",
                 "selector_exit": selected,
                 "selection_status": output["selection_status"],
-                "trusted_selector": json.loads(output["expectation_json"]) if output["expectation_json"] else None,
+                "trusted_selector": json.loads(output["expectation_json"])
+                if output["expectation_json"]
+                else None,
                 "destination_gets": reads,
                 "summary": "summary.md",
                 "report": f"completion-{scope['run_id']}-{len(attempts)}/completion-report.v1.json",
@@ -681,8 +781,11 @@ def main():
         action="store_true",
         help="Require access to the original run's archives",
     )
-    parser.add_argument("--owned-terminal", action="store_true",
-                        help="On the owned producer run, deliberately withhold its terminal archive to qualify the hold path")
+    parser.add_argument(
+        "--owned-terminal",
+        action="store_true",
+        help="On the owned producer run, deliberately withhold its terminal archive to qualify the hold path",
+    )
     args = parser.parse_args()
     out = args.out_dir.resolve()
     out.mkdir(parents=True, exist_ok=False)
