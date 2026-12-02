@@ -1,8 +1,19 @@
 # Did this agent post the GitHub comment it promised?
 
-[Run the offline example](examples/gh-aw-comment-completion/README.md#run-the-offline-example) · [Verify an existing workflow](examples/gh-aw-comment-completion/README.md#verify-an-existing-workflow)
+[Run the offline check](https://tracevity.com/verify-comment/#offline) · [Check my workflow](https://tracevity.com/verify-comment/#workflow) · [Read a report without running code](https://tracevity.com/verify-comment/#reports)
 
-A deferred `add_comment` can return success while GitHub is still waiting to create the comment. Follow the selected tool call through its execution and item receipts to the exact comment on the intended pull request. The offline example shows what happens when you supply another real comment on that same PR. For a dynamically written comment, the consuming workflow can select its original call from the trusted task and agent session, then pass the scoped expectation to the compiled read-only job.
+From a new directory, download and verify the v1.2.0 bundle. Once acquired, the replay uses Python 3.11+ and runs offline.
+
+```sh
+work=$(mktemp -d) && cd "$work" &&
+curl -fsSLO https://tracevity.com/downloads/comment-completion/v1.2.0/tracevity-comment-completion-v1.2.0.zip &&
+curl -fsSLO https://tracevity.com/downloads/comment-completion/v1.2.0/SHA256SUMS &&
+shasum -a 256 -c SHA256SUMS &&
+python3 -m zipfile -e tracevity-comment-completion-v1.2.0.zip . &&
+python3 tracevity-comment-completion-v1.2.0/offline.py --out-dir results
+```
+
+For the selected gh-aw request on PR #12481, the supplied saved result comment `7328836108` permits a historical checklist item to advance. The same report leaves an item requiring current visibility open. Substituting the status comment `7328433959` yields `WRONG_COMMENT` and keeps the item open. Inspect `results/witnessed-actions.json` for the verifier, consumer and next-job exits and state. [Verifier source and fixture licenses](examples/gh-aw-comment-completion/) · [GitHub release mirror](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/tag/gh-aw-comment-completion-v1.2.0)
 
 ## Immediate-write OpenTelemetry demo
 

@@ -69,6 +69,8 @@ def api(path, *, binary=False):
         reason = "DOWNLOAD_FAILED"
         if b"rate limit" in message or b"429" in message:
             reason = "RATE_LIMITED"
+        elif b"401" in message:
+            reason = "HTTP_401"
         elif b"403" in message:
             reason = "HTTP_403"
         elif b"404" in message:
@@ -455,8 +457,8 @@ def authenticated_comment(endpoint):
     try:
         data = api(endpoint.removeprefix("https://api.github.com/"), binary=True)
     except Unavailable as error:
-        if error.reason in ("HTTP_403", "HTTP_404", "RATE_LIMITED"):
-            status = {"HTTP_403": 403, "HTTP_404": 404, "RATE_LIMITED": 429}[
+        if error.reason in ("HTTP_401", "HTTP_403", "HTTP_404", "RATE_LIMITED"):
+            status = {"HTTP_401": 401, "HTTP_403": 403, "HTTP_404": 404, "RATE_LIMITED": 429}[
                 error.reason
             ]
             raise HTTPError(
@@ -496,6 +498,9 @@ def main(argv=None):
     acquisition.add_argument("--github-read", action="store_true")
     acquisition.add_argument("--from-file", type=Path)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--binding-out", type=Path, help="Write the digest of the exact bytes passed to the evaluator"
+    )
     parser.add_argument("--summary", type=Path, required=True)
     # Even invalid arguments can carry a usable pair of output paths.
     outputs = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
@@ -505,6 +510,8 @@ def main(argv=None):
     report = verify.new_report()
     try:
         args = parser.parse_args(values)
+        if args.binding_out and args.binding_out.exists():
+            verify.invalid("Use a new expectation binding path.")
         if args.out.resolve() == args.summary.resolve():
             dst.summary = None
             verify.invalid("Use distinct JSON report and Markdown summary paths.")
@@ -567,7 +574,11 @@ def main(argv=None):
             )
             # Use exactly the expectation that was validated, even if a caller replaces the source file.
             expected = root / "expected.json"
-            expected.write_text(json.dumps(expect))
+            serialized = json.dumps(expect).encode("utf-8")
+            expected.write_bytes(serialized)
+            if args.binding_out:
+                with args.binding_out.open("x", encoding="utf-8") as receipt:
+                    json.dump({"schema_version": "1", "expectation_sha256": sha256(serialized)}, receipt)
             (root / "bundle.json").write_text(json.dumps(bundle))
             command = [
                 "--profile",

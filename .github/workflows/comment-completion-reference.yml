@@ -4,10 +4,14 @@ on:
     paths:
       - examples/gh-aw-comment-completion/**
       - .github/workflows/comment-completion-reference.yml
+      - .github/workflows/comment-producer*
+      - .github/workflows/shared/verify-comment.md
   push:
     paths:
       - examples/gh-aw-comment-completion/**
       - .github/workflows/comment-completion-reference.yml
+      - .github/workflows/comment-producer*
+      - .github/workflows/shared/verify-comment.md
 permissions:
   contents: read
 jobs:
@@ -41,3 +45,6 @@ jobs:
           (cd "$project" && "$compiler" compile --validate comment-producer)
           cmp "$project/.github/workflows/comment-producer.lock.yml" \
             examples/gh-aw-comment-completion/consumer/.github/workflows/comment-producer.lock.yml
+          for member in comment-producer.md comment-producer.lock.yml shared/verify-comment.md; do
+            cmp ".github/workflows/$member" "examples/gh-aw-comment-completion/consumer/.github/workflows/$member"
+          done

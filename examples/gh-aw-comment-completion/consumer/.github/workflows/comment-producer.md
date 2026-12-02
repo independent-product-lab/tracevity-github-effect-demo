@@ -23,6 +23,11 @@ engine:
 sandbox:
   agent:
     id: awf
+tools:
+  bash: false
+  cli-proxy: false
+  github:
+    mode: local
 safe-outputs:
   threat-detection:
     enabled: false
@@ -56,13 +61,47 @@ jobs:
         run: |
           python3 examples/gh-aw-comment-completion/select_request.py \
             --marker "Build report for run ${GITHUB_RUN_ID} on PR #${EXPECTED_PR}"
+  qualify_terminal_omission:
+    name: Qualify a controlled terminal receipt omission on the demo
+    needs: [safe_outputs, select_request]
+    if: ${{ github.repository_id == '1352945937' && needs.safe_outputs.result == 'success' && needs.select_request.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out the reviewed workflow and qualification driver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Withhold only the terminal archive from the compiled consumer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_PR: ${{ inputs.pr_number }}
+          TRUSTED_EXPECTATION_JSON: ${{ needs.select_request.outputs.expectation_json }}
+          SELECTION_STATUS: ${{ needs.select_request.outputs.selection_status }}
+          SAFE_OUTPUTS_STATE: ${{ needs.safe_outputs.result }}
+          JOB_COMMENT_ID: ${{ needs.safe_outputs.outputs.comment_id }}
+        run: |
+          python3 examples/gh-aw-comment-completion/qualification/readback.py \
+            --owned-terminal --out-dir "$RUNNER_TEMP/controlled-terminal"
+      - name: Preserve the held checklist and observed exits
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: controlled-terminal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/controlled-terminal
+          if-no-files-found: error
+          retention-days: "7"
 imports:
   - shared/verify-comment.md
 ---
 
 Write a short report describing this workflow and a useful maintenance question for its owner.
 Request one new top-level conversation comment on PR #${{ inputs.pr_number }} in this
-repository. Use the add_comment tool and supply the explicit item number. Make the first
+repository. Invoke the native safeoutputs add_comment tool once and supply the explicit item number. Make the first
 line of the body exactly the following task marker. After a blank line, write the original
 report in your own words. The report body is unknown to the verifier before the run.
 

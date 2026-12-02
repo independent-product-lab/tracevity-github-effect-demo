@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -128,7 +127,7 @@ class RunnerTests(unittest.TestCase):
             return self.blobs[int(match[1])]
         self.fail(f"Unexpected API operation {url}")
 
-    def run_emitted(self, verdict, code, *, wrong=False, reads=1):
+    def test_compiled_job_selects_verified_fresh_policy(self):
         self.assertIn("    if: ${{ always() }}", JOB)
         self.assertIn(
             "    needs:\n      - agent\n      - safe_outputs\n      - select_request\n",
@@ -152,6 +151,15 @@ class RunnerTests(unittest.TestCase):
         step = JOB.split("        id: completion\n        run: |\n")[1].split(
             "\n        env:"
         )[0]
+        self.assertIn(
+            "examples/gh-aw-comment-completion/decision.py --workflow-task", step
+        )
+        self.assertIn("--github-read --policy fresh --producer-origin provider", step)
+        self.assertIn("completion-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT", step)
+        self.assertIn("--allow-tool safeoutputs", LOCK.decode())
+        self.assertNotIn("GH_AW_MCP_CLI_SERVERS_LIST", LOCK.decode())
+
+    def run_adapter(self, verdict, code, *, wrong=False, reads=1):
         report = self.root / "completion-report.json"
         summary = Path(self.env["GITHUB_STEP_SUMMARY"])
         saved = "status-comment.json" if wrong else "result-comment.json"
@@ -165,12 +173,15 @@ class RunnerTests(unittest.TestCase):
                 return_value=(FIXTURES / saved).read_bytes(),
             ) as get,
         ):
-            command = shlex.split(os.path.expandvars(step.replace("\\\n", " ")))
-            self.assertEqual(
-                command[:2],
-                ["python3", "examples/gh-aw-comment-completion/downstream.py"],
-            )
-            self.assertEqual(runner.main(command[2:]), code)
+            args = [
+                "--workflow-task",
+                "--github-read",
+                "--out",
+                str(report),
+                "--summary",
+                str(summary),
+            ]
+            self.assertEqual(runner.main(args), code)
         obj = json.loads(report.read_bytes())
         self.assertEqual((obj["verdict"], obj["exit_code"]), (verdict, code))
         self.assertIn(obj["allowed_claim"], summary.read_text())
@@ -182,25 +193,25 @@ class RunnerTests(unittest.TestCase):
             )
         return obj
 
-    def test_compiled_command_positive(self):
-        self.run_emitted("ESTABLISHED", 0)
+    def test_workflow_task_positive(self):
+        self.run_adapter("ESTABLISHED", 0)
 
-    def test_compiled_command_wrong_same_pr(self):
-        report = self.run_emitted("CONTRADICTORY", 2, wrong=True)
+    def test_workflow_task_wrong_same_pr(self):
+        report = self.run_adapter("CONTRADICTORY", 2, wrong=True)
         self.assertIn("WRONG_COMMENT", report["reasons"])
 
     def test_expired_artifact_after_failed_create(self):
         self.env["SAFE_OUTPUTS_STATE"] = "failure"
         self.archives[1]["expired"] = True
-        self.run_emitted("ACQUISITION_UNAVAILABLE", 3, reads=0)
+        self.run_adapter("ACQUISITION_UNAVAILABLE", 3, reads=0)
 
     def test_no_cross_attempt_fallback(self):
         self.jobs[0]["run_attempt"] = 2
-        self.run_emitted("MISSING_EVIDENCE", 3, reads=0)
+        self.run_adapter("MISSING_EVIDENCE", 3, reads=0)
 
     def test_artifact_name_collision(self):
         self.archives.append(dict(self.archives[0], id=99))
-        self.run_emitted("MISSING_EVIDENCE", 3, reads=0)
+        self.run_adapter("MISSING_EVIDENCE", 3, reads=0)
 
     def test_trusted_expectation_fails_before_any_read(self):
         cases = [
@@ -264,7 +275,7 @@ class RunnerTests(unittest.TestCase):
             )
         for changes, state, code in cases:
             with self.subTest(changes=changes), patch.dict(self.env, changes):
-                result = self.run_emitted(state, code, reads=0)
+                result = self.run_adapter(state, code, reads=0)
                 self.assertTrue(result["next_evidence"])
                 self.assertEqual(self.reads, [])
 
@@ -362,11 +373,11 @@ class RunnerTests(unittest.TestCase):
 
     def test_corrupt_archive(self):
         self.archives[0]["digest"] = "sha256:" + "0" * 64
-        self.run_emitted("ACQUISITION_UNAVAILABLE", 3, reads=0)
+        self.run_adapter("ACQUISITION_UNAVAILABLE", 3, reads=0)
 
     def test_unreviewed_producer(self):
         self.lock.write_bytes(LOCK + b"# local revision\n")
-        self.run_emitted("UNSUPPORTED", 5, reads=0)
+        self.run_adapter("UNSUPPORTED", 5, reads=0)
 
 
 if __name__ == "__main__":

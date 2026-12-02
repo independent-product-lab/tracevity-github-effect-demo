@@ -1,0 +1,16 @@
+{
+  "id": 101,
+  "node_id": "IC_synthetic_101",
+  "url": "https://api.github.com/repos/example/maintenance/issues/comments/101",
+  "html_url": "https://github.com/example/maintenance/pull/7#issuecomment-101",
+  "issue_url": "https://api.github.com/repos/example/maintenance/issues/7",
+  "created_at": "2026-12-01T22:00:00Z",
+  "updated_at": "2026-12-01T22:01:00Z",
+  "body": "Synthetic report for the importer example.\n",
+  "user": {
+    "login": "synthetic-maintainer",
+    "id": 42,
+    "node_id": "U_synthetic_42",
+    "type": "User"
+  }
+}

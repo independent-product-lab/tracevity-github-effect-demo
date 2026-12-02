@@ -1,0 +1,83 @@
+"""Package the reviewed reference and a frozen library of evaluator-generated examples."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+TAG = "gh-aw-comment-completion-v1.2.0"
+NAME = "tracevity-comment-completion-v1.2.0"
+SOURCE = "examples/gh-aw-comment-completion/"
+REPO = Path(__file__).resolve().parents[1]
+CASES = ("saved", "saved-current", "wrong", "fresh", "pending", "terminal-missing",
+         "distinct-writes", "ambiguous", "unavailable")
+FILES = ("completion-report.v1.json", "completion-decision.v1.json", "invocation.v1.json",
+         "detail.md", "note.txt", "checklist-action.json", "release-checklist.json")
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=REPO)
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--reports", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+    rev = git("rev-parse", "--verify", args.revision + "^{commit}").decode().strip()
+    if rev != args.revision:
+        parser.error("--revision needs a full commit SHA")
+    files, modes = {}, {}
+    for row in git("ls-tree", "-rz", rev, "--", SOURCE).split(b"\x00"):
+        if not row:
+            continue
+        metadata, filename = row.decode().split("\t")
+        mode, kind, oid = metadata.split()
+        if mode not in ("100644", "100755") or kind != "blob":
+            raise ValueError("Bundle source must contain ordinary files")
+        key = filename.removeprefix(SOURCE)
+        files[key] = git("cat-file", "blob", oid)
+        modes[key] = int(mode, 8)
+    for case in CASES:
+        folder = args.reports / case
+        decision = json.loads((folder / "completion-decision.v1.json").read_bytes())
+        raw = (folder / "completion-report.v1.json").read_bytes()
+        if decision["report_sha256"] != digest(raw) or decision["evaluator_revision"]["sha256"] != digest(files["verify.py"]):
+            raise ValueError(f"{case}: report or evaluator differs from decision")
+        for name in FILES:
+            files[f"reports/{case}/{name}"] = (folder / name).read_bytes()
+    manifest = {
+        "schema_version": "1", "example_tag": TAG, "source": rev,
+        "gh_aw_compiler": "1.4.2", "profile": "gh-aw-1.4.2-add-comment",
+        "python": "3.11+", "standalone_verifier_sha256": digest(files["verify.py"]),
+        "report_schema": "completion-report.v1", "decision_schema": "completion-decision.v1",
+        "cli_package": "0.5.12", "inspector_gate_engine": "0.5.10",
+        "original_fixture_revision": "6eda9e443362ad200f50163c03806eb648128360",
+        "licenses": ["LICENSE", "LICENSE.gh-aw", "LICENSE.gh-aw-firewall"],
+        "files": {name: digest(content) for name, content in sorted(files.items())},
+    }
+    args.out.mkdir(parents=True, exist_ok=False)
+    files["manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
+    archive = args.out / (NAME + ".zip")
+    with ZipFile(archive, "w", compression=ZIP_DEFLATED) as output:
+        for name, content in sorted(files.items()):
+            entry = ZipInfo(NAME + "/" + name, (2026, 12, 2, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = modes.get(name, 0o100644) << 16
+            output.writestr(entry, content, compress_type=ZIP_DEFLATED, compresslevel=9)
+            if name in ("manifest.json", "contract.txt") or name.startswith("reports/"):
+                dest = args.out / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(content)
+    (args.out / "SHA256SUMS").write_text(f"{digest(archive.read_bytes())}  {archive.name}\n")
+    print((args.out / "SHA256SUMS").read_text(), end="")
+
+
+if __name__ == "__main__":
+    main()

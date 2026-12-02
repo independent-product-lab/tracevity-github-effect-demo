@@ -1,0 +1,44 @@
+{
+  "repository": "github/gh-aw-firewall",
+  "pr": 12481,
+  "operation": "create",
+  "object": "github.issue_comment",
+  "workflow": ".github/workflows/smoke-otel-tracing.lock.yml",
+  "run_id": "46764076028",
+  "last_attempt": 1,
+  "create_only": true,
+  "attempts": [
+    {
+      "number": 1,
+      "state": "success"
+    }
+  ],
+  "files": [
+    {
+      "role": "session",
+      "run_id": "46764076028",
+      "attempt": 1,
+      "origin": "sanitized_fixture",
+      "path": "agent-session.jsonl"
+    },
+    {
+      "role": "executions",
+      "run_id": "46764076028",
+      "attempt": 1,
+      "origin": "sanitized_fixture",
+      "path": "safe-output-executions.jsonl"
+    },
+    {
+      "role": "items",
+      "run_id": "46764076028",
+      "attempt": 1,
+      "origin": "sanitized_fixture",
+      "path": "safe-output-items.jsonl"
+    }
+  ],
+  "destination": {
+    "path": "result-comment.json",
+    "origin": "sanitized_fixture",
+    "acquired_at": null
+  }
+}
