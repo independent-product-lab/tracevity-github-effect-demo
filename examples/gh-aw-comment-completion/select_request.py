@@ -11,10 +11,7 @@ import verify
 
 
 def nominate(scope, marker, root):
-    if not marker or len(marker.encode()) > 200 or "\n" in marker or "\r" in marker:
-        verify.invalid(
-            "Supply a single exact task marker line from the trusted producer."
-        )
+    validate_marker(marker)
     repo = "repos/" + scope["repository"]
     run = f"{repo}/actions/runs/{scope['run_id']}"
     number = scope["last_attempt"]
@@ -28,31 +25,55 @@ def nominate(scope, marker, root):
     if not descriptor:
         return "MISSING", None
     original = verify.read(root / descriptor["path"])
+    return nominate_marker(scope["pr"], marker, [original])
+
+
+def validate_marker(marker):
+    if (
+        not isinstance(marker, str)
+        or not marker
+        or len(marker.encode()) > 200
+        or "\n" in marker
+        or "\r" in marker
+    ):
+        verify.invalid("Supply a single exact task marker line from the trusted producer.")
+
+
+def nominate_marker(pr, marker, sessions):
+    """Select a scoped original call before parsing any execution, item, or destination."""
+    validate_marker(marker)
+    return nominate_original(pr, sessions, marker=marker)
+
+
+def nominate_original(pr, sessions, *, marker=None, request_body_sha256=None):
     matches = set()
-    for line in original.splitlines():
-        if not line.strip():
-            continue
-        row = verify.decode(line)
-        if not isinstance(row, dict) or row.get("type") != "tool.execution_start":
-            continue
-        data = row.get("data")
-        if (
-            not isinstance(data, dict)
-            or data.get("toolName") != "safeoutputs-add_comment"
-        ):
-            continue
-        args = data.get("arguments")
-        if not isinstance(args, dict) or str(args.get("item_number")) != str(
-            scope["pr"]
-        ):
-            continue
-        body = args.get("body")
-        if not isinstance(body, str) or body.partition("\n")[0] != marker:
-            continue
-        call = data.get("toolCallId")
-        if not isinstance(call, str):
-            verify.invalid("The matching original request has no usable call ID.")
-        matches.add((call, downstream.sha256(body.encode())))
+    for original in sessions:
+        for line in original.splitlines():
+            if not line.strip():
+                continue
+            row = verify.decode(line)
+            if not isinstance(row, dict) or row.get("type") != "tool.execution_start":
+                continue
+            data = row.get("data")
+            if not isinstance(data, dict) or data.get("toolName") != "safeoutputs-add_comment":
+                continue
+            args = data.get("arguments")
+            if not isinstance(args, dict) or str(args.get("item_number")) != str(pr):
+                continue
+            body = args.get("body")
+            if not isinstance(body, str):
+                continue
+            if marker is not None and body.partition("\n")[0] != marker:
+                continue
+            if (
+                request_body_sha256 is not None
+                and verify.digest(body.encode()) != request_body_sha256
+            ):
+                continue
+            call = data.get("toolCallId")
+            if not verify.matches(verify.CALL, call):
+                verify.invalid("The matching original request has no usable call ID.")
+            matches.add((call, verify.digest(body.encode())))
     if len(matches) != 1:
         return ("AMBIGUOUS" if matches else "MISSING"), None
     return "SELECTED", {"tool_call_id": next(iter(matches))[0]}

@@ -1,0 +1,384 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "invocation_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9-]{36}$"
+    },
+    "evaluator_revision": {
+      "type": "object",
+      "properties": {
+        "example": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "example",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "report_sha256": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expectation": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$"
+            },
+            "pr": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "operation": {
+              "type": "string"
+            },
+            "object": {
+              "type": "string"
+            },
+            "tool_call_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_:-]{1,200}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "workflow": {
+              "type": "string"
+            },
+            "run_id": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "last_attempt": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "claim_scope": {
+              "enum": [
+                "historical_snapshot",
+                "fresh_destination"
+              ]
+            },
+            "body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "request_body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expectation_sha256": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expectation_encoding": {
+      "enum": [
+        "downstream-json-dumps-v1",
+        "exact-input-bytes"
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workflow_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attempt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "observation": {
+          "enum": [
+            "historical",
+            "fresh"
+          ]
+        },
+        "require_exact_content": {
+          "type": "boolean"
+        },
+        "producer_origin": {
+          "enum": [
+            "any",
+            "provider"
+          ]
+        }
+      },
+      "required": [
+        "observation",
+        "require_exact_content",
+        "producer_origin"
+      ],
+      "additionalProperties": false
+    },
+    "verifier_exit": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "consumer_exit": {
+      "enum": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        70
+      ]
+    },
+    "verdict": {
+      "anyOf": [
+        {
+          "enum": [
+            "ESTABLISHED",
+            "PENDING",
+            "MISSING_EVIDENCE",
+            "ACQUISITION_UNAVAILABLE",
+            "AMBIGUOUS",
+            "CONTRADICTORY",
+            "INVALID_INPUT",
+            "UNSUPPORTED",
+            "INTERNAL_ERROR"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9_]+$"
+      }
+    },
+    "decision_reason": {
+      "enum": [
+        "REPORT_BINDING_INVALID",
+        "VERIFIER_EXIT_MISMATCH",
+        "VERIFIER_WITHHELD",
+        "QUEUED_ACKNOWLEDGED",
+        "POLICY_NOT_SATISFIED",
+        "POLICY_SATISFIED"
+      ]
+    },
+    "action": {
+      "enum": [
+        "ADVANCE",
+        "RECHECK",
+        "INVESTIGATE"
+      ]
+    },
+    "advance_allowed": {
+      "type": "boolean"
+    },
+    "next_evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "producer_origin": {
+      "enum": [
+        "LOCAL_FILES",
+        "GITHUB_ACTIONS_ACQUISITION",
+        "SANITIZED_FIXTURE"
+      ]
+    },
+    "artifacts": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "invocation": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "report",
+        "note",
+        "invocation",
+        "detail"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "invocation_id",
+    "evaluator_revision",
+    "report_sha256",
+    "expectation",
+    "expectation_sha256",
+    "expectation_encoding",
+    "scope",
+    "policy",
+    "verifier_exit",
+    "consumer_exit",
+    "verdict",
+    "reasons",
+    "decision_reason",
+    "action",
+    "advance_allowed",
+    "next_evidence",
+    "producer_origin",
+    "artifacts"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tracevity:gh-aw-comment-completion:decision:1",
+  "title": "Completion checklist decision v1",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "ADVANCE"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "advance_allowed": {
+            "const": true
+          },
+          "verifier_exit": {
+            "const": 0
+          },
+          "consumer_exit": {
+            "const": 0
+          },
+          "verdict": {
+            "const": "ESTABLISHED"
+          },
+          "decision_reason": {
+            "const": "POLICY_SATISFIED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "advance_allowed": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "consumer_exit": {
+            "enum": [
+              2,
+              3,
+              4,
+              5,
+              70
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

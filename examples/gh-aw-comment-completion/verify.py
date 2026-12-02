@@ -47,7 +47,7 @@ TERMINAL = {
     "stale",
     "startup_failure",
 }
-UNAVAILABLE = {"HTTP_403", "HTTP_404", "EXPIRED", "RATE_LIMITED", "NETWORK_ERROR", "DOWNLOAD_FAILED"}
+UNAVAILABLE = {"HTTP_401", "HTTP_403", "HTTP_404", "EXPIRED", "RATE_LIMITED", "NETWORK_ERROR", "DOWNLOAD_FAILED"}
 SOURCES = {"session": "agent", "executions": "safe-outputs-items", "items": "safe-outputs-items"}
 EXPECT_FIELDS = {
     "repository",
@@ -218,6 +218,10 @@ def expectation(report, expected):
 
 
 def observation(descriptor, origin):
+    if descriptor.get("unavailable") == "HTTP_401" and set(descriptor) - {
+        "source", "unavailable", "observed_at", "endpoint"
+    }:
+        invalid("A recorded HTTP 401 must identify an unavailable acquisition only.")
     if descriptor.get("source") != origin or descriptor.get("unavailable") not in UNAVAILABLE:
         invalid("The unavailable input must identify its acquisition source and a supported error.")
     stamp = descriptor.get("observed_at")

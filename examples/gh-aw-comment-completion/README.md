@@ -1,5 +1,11 @@
 # Did this agent post the GitHub comment it promised?
 
+[First-use page](https://tracevity.com/verify-comment/) · [Working with original receipts](OWN-EVIDENCE.md) · [Apply the decision to the next job](DECISIONS.md) · [Plain-text interpretation contract](contract.txt)
+
+From this example directory run `python3 offline.py --out-dir results` to exercise one verifier process per case and observe the separate checklist process. Give each replay a new output directory. The original paired-verdict command below remains available.
+
+
+
 [Run the offline example](#run-the-offline-example) · [Verify an existing workflow](#verify-an-existing-workflow)
 
 **Supported request.** create one new, top-level PR conversation comment with the Copilot deferred `safeoutputs-add_comment` profile exercised on gh-aw 1.4.2. It uses the original session and both safe-output receipt files. An OpenTelemetry export is optional. Inline review comments, edits and status-comment reuse require a different check.
@@ -67,7 +73,7 @@ The example marker can repeat on a rerun. Selection reads only the current attem
 From a new directory, clone the reference tag and vendor its verifier and example workflow into a separate local Git repository. Use the pinned gh-aw v1.4.2 compiler and an authenticated GitHub CLI reader. These commands compile and exercise the steps locally. They create no issue or pull request comment.
 
 ```sh
-git clone --depth 1 --branch gh-aw-comment-completion-v1.1.0 \
+git clone --depth 1 --branch gh-aw-comment-completion-v1.2.0 \
   https://github.com/independent-product-lab/tracevity-github-effect-demo.git reference
 git init consumer
 example=examples/gh-aw-comment-completion
