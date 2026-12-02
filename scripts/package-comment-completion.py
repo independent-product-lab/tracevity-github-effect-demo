@@ -52,6 +52,11 @@ def main():
             raise ValueError(f"{case}: report or evaluator differs from decision")
         for name in FILES:
             files[f"reports/{case}/{name}"] = (folder / name).read_bytes()
+        # Keep the producer's artifact name fetchable as well as its plain-text reader link.
+        files[f"reports/{case}/note.md"] = files[f"reports/{case}/note.txt"]
+        for name in decision["artifacts"].values():
+            if f"reports/{case}/{name}" not in files:
+                raise ValueError(f"{case}: missing decision artifact {name}")
     manifest = {
         "schema_version": "1", "example_tag": TAG, "source": rev,
         "gh_aw_compiler": "1.4.2", "profile": "gh-aw-1.4.2-add-comment",
