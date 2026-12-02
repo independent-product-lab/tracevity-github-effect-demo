@@ -62,8 +62,29 @@ def missing_bundle(root, state):
 
 
 def witness(directory, consumer_exit):
-    obj = decode((directory / decision.DECISION).read_bytes())
-    receipt = directory / "checklist-action.json"
+    # The caller owns both processes. A rejected directory must never supply state
+    # or a verifier exit from the previous run.
+    raw = b""
+    obj = {}
+    try:
+        raw = (directory / decision.DECISION).read_bytes()
+        obj = decode(raw)
+    except (OSError, ValueError, UnicodeError):
+        pass
+    origin = directory
+    if (
+        not isinstance(obj, dict)
+        or obj.get("consumer_exit") != consumer_exit
+        or not directory.is_dir()
+        or (directory / "checklist-action.json").exists()
+        or (directory / "release-checklist.json").exists()
+    ):
+        origin = Path(
+            tempfile.mkdtemp(prefix=directory.name + "-held-", dir=directory.parent)
+        )
+        obj = {}
+        raw = b""
+    receipt = origin / "checklist-action.json"
     process = subprocess.run(
         [
             sys.executable,
@@ -71,29 +92,37 @@ def witness(directory, consumer_exit):
             "--decision-dir",
             str(directory),
             "--state",
-            str(directory / "release-checklist.json"),
+            str(origin / "release-checklist.json"),
             "--receipt",
             str(receipt),
             "--decision-result",
             "success" if consumer_exit == 0 else "failure",
             "--advance-output",
-            json.dumps(obj["advance_allowed"]),
+            json.dumps(obj.get("advance_allowed", False)),
             "--consumer-exit-output",
             str(consumer_exit),
             "--invocation-id",
-            obj["invocation_id"],
+            obj.get("invocation_id", ""),
             "--decision-sha256",
-            decision.digest((directory / decision.DECISION).read_bytes()),
+            decision.digest(raw) if raw else "",
         ],
         check=False,
     )
+    observed = decode(receipt.read_bytes())
+    if observed["exit"] != process.returncode or observed[
+        "state_sha256"
+    ] != decision.digest((origin / "release-checklist.json").read_bytes()):
+        raise RuntimeError(
+            "The checklist process and its fresh state receipt disagree."
+        )
     return {
         "case": directory.name,
-        "verifier_exit": obj["verifier_exit"],
+        "verifier_exit": obj.get("verifier_exit"),
         "consumer_exit": consumer_exit,
         "checklist_exit": process.returncode,
-        "action": obj["action"],
-        "state": decode(receipt.read_bytes())["state"],
+        "action": observed["action"],
+        "state": observed["state"],
+        "receipt": str(Path(origin.name) / receipt.name),
     }
 
 
