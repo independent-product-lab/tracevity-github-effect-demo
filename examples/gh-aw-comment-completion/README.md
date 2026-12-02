@@ -2,7 +2,7 @@
 
 [First-use page](https://tracevity.com/verify-comment/) · [Working with original receipts](OWN-EVIDENCE.md) · [Apply the decision to the next job](DECISIONS.md) · [Plain-text interpretation contract](contract.txt)
 
-From this example directory run `python3 offline.py --out-dir results` to exercise one verifier process per case and observe the separate checklist process. Give each replay a new output directory. The original paired-verdict command below remains available.
+From this example directory, run `python3 offline.py --out-dir results` to observe the verifier, consumer and separate checklist actions. The saved result is evaluated once and used for both historical and current-visibility policies. Give each replay a new output directory. The original paired-verdict command below remains available.
 
 
 
@@ -12,10 +12,10 @@ From this example directory run `python3 offline.py --out-dir results` to exerci
 
 ## Run the offline example
 
-From the root of this checkout, use Python 3.11 or newer.
+From this example directory or the unpacked standalone ZIP, use Python 3.11 or newer.
 
 ```sh
-python3 examples/gh-aw-comment-completion/verify.py --example
+python3 verify.py --example
 ```
 
 No install, network or token is needed. Both cases follow the same selected call and execution. The first supplies the result comment, **7328836108**. The other supplies the workflow's separate status comment, **7328433959**, on the very same PR. The fixture uses the observed public identifiers and sanitized session and destination records. Its body text is synthetic. Compare the [expected positive](fixtures/result-expected.json) and [expected rejection](fixtures/status-expected.json).
@@ -33,14 +33,14 @@ The example command exits zero when it reproduces *both* expected outcomes. Its 
 
 **First select the task.** Record the repository, PR number, operation, object type, workflow lock path, run ID and attempt horizon independently of the destination. Select the original tool-call ID. For a workflow that knows the exact requested text in advance, set `tool_call_id` to null and `request_body_sha256` to its lowercase SHA-256 over UTF-8. The verifier selects the unique native start row for that body and explicit PR. Missing or ambiguous selection withholds completion. The separate optional `body_sha256` checks the **destination** body byte-for-byte, including any producer footer or newline.
 
-**Prerequisites.** The offline verifier uses Python's standard library. The live job additionally uses GitHub CLI, access to Actions artifacts, repository contents and issue comments, and the maintainer-reviewed producer lock. The example targets GitHub.com. Use a trusted workflow revision and a reader token with `actions: read`, `contents: read` and `issues: read`. Raw artifacts stay on the runner in a temporary directory that the adapter removes. The job uploads only its completion report.
+**Prerequisites.** The offline verifier uses Python's standard library. The live job additionally uses GitHub CLI, access to Actions artifacts, repository contents and issue comments, and the maintainer-reviewed producer lock. The example targets GitHub.com. Use a trusted workflow revision and a reader token with `actions: read`, `contents: read` and `issues: read`. Raw artifacts stay on the runner in a temporary directory that the adapter removes. The `verify_comment` job uploads its invocation record, evaluator report, decision, detailed summary and maintainer note. The `release_checklist` job uploads the resulting checklist state and action receipt.
 
 ### Copy the downstream job
 
 1. Vendor this example directory at `examples/gh-aw-comment-completion/` in the consuming repository. Copy the [shared verification job](consumer/.github/workflows/shared/verify-comment.md) to `.github/workflows/shared/verify-comment.md`. Its PR checkout uses the reviewed base revision. That revision must contain both the verifier and the reviewed producer lock.
-2. Import `shared/verify-comment.md` from the producer. Provide a reviewed job named `select_request` with the outputs `expectation_json` and `selection_status`. The [complete producer](consumer/.github/workflows/comment-producer.md) shows a dynamically written report. Its dispatch input names the PR. Its prompt assigns a first-line marker containing the run and PR, then asks the agent to write the rest in its own words. The selector reads this attempt's original agent session, matches the assigned first line and explicit PR on the original add-comment request, and emits its unique call ID. It reads no execution, item or GitHub comment to choose the ID. The included producer creates a comment when manually dispatched.
+2. Import `shared/verify-comment.md` from the producer. Provide a reviewed job named `select_request` with the outputs `expectation_json` and `selection_status`. The [complete producer](consumer/.github/workflows/comment-producer.md) shows a dynamically written report. Its dispatch input names the PR. Its prompt assigns a first-line marker containing the run and PR, then asks the agent to write the rest in its own words. The selector reads this attempt's original agent session, matches the assigned first line and explicit PR on the original add-comment request, and emits its unique call ID. It reads no execution, item or GitHub comment to choose the ID. A manual dispatch asks the producer to create a comment. The December 2 qualification stopped at the Copilot authorization step described above.
 3. Compile with [gh-aw v1.4.2](https://github.com/github/gh-aw/releases/tag/v1.4.2) from the consuming repository root using `gh aw compile --validate comment-producer`, substituting the producer name. Review the [compiled example](consumer/.github/workflows/comment-producer.lock.yml). The verifier depends on `agent`, `safe_outputs` and `select_request`, runs under `always()`, and uses three read permissions. gh-aw can add detection conditions for other configurations. Preserve your workflow's protections and review its emitted job. The reference producer uses the smoke producer's detection setting.
-4. Read the final job's `completion-report-N/completion-report.json` artifact and its Actions step summary, including failed runs. Both use the same `allowed_claim` and `reasons`. Rerun only the read if the artifact or destination was unavailable.
+4. In the Actions run, download `completion-report-N` from the verification job, where `N` is the run attempt. Open `completion-report.v1.json` for the evaluator’s claim and reasons, `completion-decision.v1.json` for the policy outcome, and `note.md` for the maintainer handoff. The separate checklist job uploads `release-checklist-N` with `release-checklist.json` and `checklist-action.json`. On a held run, inspect the decision and the checklist receipt before any read-only recheck.
 
 #### Supply a trusted selector
 
@@ -89,7 +89,7 @@ python3 -m unittest discover -s "$example" -v
 python3 "$example/qualification/readback.py" --out-dir ../readback
 ```
 
-The [hosted read-only workflow](../../.github/workflows/comment-completion-readback.yml) exercises the same command. Its original-run report identifies whether the runner could read the historical Actions archives and exact GitHub comment. The remaining cases use controlled producer inputs with two existing public comments on the same PR, including reversed candidate order and incomplete or conflicting receipt histories. Only the selected positive cases permit a real comment GET. Each case saves its exit, endpoints, JSON verdict and Markdown summary. A runner with restricted access to the original archives preserves its acquisition failure separately.
+The [hosted read-only workflow](https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/6e99ac19a8352b9ebbac4f4ef81a4e96b23f240c/.github/workflows/comment-completion-readback.yml) exercises the same command. Its original-run report identifies whether the runner could read the historical Actions archives and exact GitHub comment. The remaining cases use controlled producer inputs with two existing public comments on the same PR, including reversed candidate order and incomplete or conflicting receipt histories. Only the selected positive cases permit a real comment GET. Each case saves its exit, endpoints, JSON verdict and Markdown summary. A runner with restricted access to the original archives preserves its acquisition failure separately.
 
 ### Map original artifacts to a run
 
