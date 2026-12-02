@@ -201,6 +201,26 @@ class DecisionTests(unittest.TestCase):
         observed = offline.witness(folder, 70)
         self.assertEqual((observed["state"], observed["checklist_exit"]), ("OPEN", 70))
 
+    def test_local_witness_after_reused_or_skipped_invocation(self):
+        code, _, folder = self.run_case("good")
+        initial = offline.witness(folder, code)
+        first_bytes = (folder / "checklist-action.json").read_bytes()
+        self.assertEqual(initial["state"], "ADVANCED")
+        duplicate, _, _ = self.run_case("good")
+        self.assertEqual(duplicate, 4)
+        for path, actual_exit in (
+            (folder, duplicate),
+            (self.root / "not-started", None),
+        ):
+            result = offline.witness(path, actual_exit)
+            self.assertEqual(
+                (result["action"], result["state"], result["checklist_exit"]),
+                ("INVESTIGATE", "OPEN", 4),
+            )
+            self.assertIsNone(result["verifier_exit"])
+            self.assertTrue((self.root / result["receipt"]).is_file())
+        self.assertEqual(first_bytes, (folder / "checklist-action.json").read_bytes())
+
     def test_exact_bytes_and_origin_policy(self):
         rc, result, _ = self.run_case(
             "identity-only", policy=["--require-exact-content"]
