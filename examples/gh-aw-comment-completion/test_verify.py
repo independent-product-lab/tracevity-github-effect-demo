@@ -1,6 +1,7 @@
 """Regression cases for the gh-aw 1.4.2 completion report contract."""
 
 import contextlib
+from copy import deepcopy
 import hashlib
 import io
 import json
@@ -8,6 +9,8 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from zipfile import ZipFile
+from dataclasses import replace
 from unittest.mock import patch
 
 import verify
@@ -41,7 +44,7 @@ class CompletionTests(unittest.TestCase):
         path.write_text("".join(json.dumps(row) + "\n" for row in rows))
         descriptor.update(path=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
-    def run_check(self, state, records=None, reason=None, fresh=False):
+    def run_check(self, state, records=None, reason=None, fresh=False, **runtime):
         (self.root / "expect.json").write_text(json.dumps(self.expect))
         (self.root / "bundle.json").write_text(json.dumps(self.bundle))
         (self.root / "snapshot.json").write_text(json.dumps(self.good if records is None else records))
@@ -59,7 +62,7 @@ class CompletionTests(unittest.TestCase):
         ]
         args += ["--github-read"] if fresh else ["--from-file", str(self.root / "snapshot.json")]
         with contextlib.redirect_stdout(io.StringIO()):
-            code = verify.main(args)
+            code = verify.main(args, **runtime)
         report = self.load("out.json")
         self.assertEqual(report["verdict"], state, report)
         self.assertEqual(report["exit_code"], code)
@@ -132,6 +135,9 @@ class CompletionTests(unittest.TestCase):
         item = self.rows("items")[0]
         self.write_rows("items", [dict(item, id=self.wrong["id"], url=self.wrong["html_url"]), item])
         self.attempt["job_comment_id"] = self.wrong["id"]
+        self.run_check("ESTABLISHED")
+        for role in ("executions", "items", "session"):
+            self.write_rows(role, list(reversed(self.rows(role))))
         self.run_check("ESTABLISHED")
         self.attempt["job_comment_id"] = 999
         self.run_check("AMBIGUOUS")
@@ -332,6 +338,228 @@ class CompletionTests(unittest.TestCase):
         report = self.run_check("ACQUISITION_UNAVAILABLE")
         self.assertIn(second["executions"]["endpoint"], (self.root / "summary.md").read_text())
         self.assertEqual(report["coverage"]["safe_outputs_states"]["2"], "unknown")
+
+    def add_attempt(self, state="success"):
+        second = deepcopy(self.attempt)
+        second.update(number=2, state=state)
+        self.expect["last_attempt"] = 2
+        self.bundle["attempts"].append(second)
+        return second
+
+    def assert_withheld(self, report, attempts):
+        self.assertNotEqual(report["exit_code"], 0)
+        self.assertEqual(report["request_to_record"], "NOT_ESTABLISHED")
+        self.assertTrue(report["allowed_claim"].startswith("Cannot confirm."))
+        self.assertEqual(report["coverage"]["attempts_inspected"], attempts)
+        self.assertEqual(report["coverage"]["missing_attempts"], [])
+        self.assertEqual(report["provenance"]["destination"], {"kind": "NOT_ACQUIRED"})
+
+    def test_attempt_without_the_selected_request_cannot_supply_its_execution(self):
+        later = self.add_attempt(state="failure")
+        self.assertEqual(later.pop("job_comment_id"), self.good["id"])
+        row = self.rows("executions")[0]
+        selected = verify.AttemptRequest(starts={"selected"}, outputs={row["output_id"]})
+        self.write_rows("executions", [dict(row, status="failure", url=None)], later)
+        self.write_rows("items", [], later)
+        # Exercise the corrected join with already-decoded, attempt-local request facts.
+        for earlier, reason in [
+            (verify.AttemptRequest(), "INCOMPLETE_RECEIPTS"),
+            (verify.AttemptRequest(other_outputs={row["output_id"]}), "NO_SUCCESSFUL_EXECUTION"),
+        ]:
+            with (
+                self.subTest(reason=reason),
+                patch.object(verify, "inspect_request_attempt", side_effect=[earlier, selected]),
+            ):
+                report = self.run_check("MISSING_EVIDENCE", reason=reason)
+                self.assert_withheld(report, [1, 2])
+                self.assertEqual(report["candidates"]["comment_ids"], [])
+
+    def test_request_requires_start_and_ack_in_same_attempt(self):
+        self.add_attempt()
+        output = self.rows("executions")[0]["output_id"]
+        start = verify.AttemptRequest(starts={"selected"})
+        ack = verify.AttemptRequest(outputs={output})
+        for request_facts in ((start, ack), (ack, start)):
+            with (
+                self.subTest(request_facts=request_facts),
+                patch.object(verify, "inspect_request_attempt", side_effect=request_facts),
+            ):
+                report = self.run_check("MISSING_EVIDENCE", reason="ORIGINAL_REQUEST_MISSING")
+                self.assert_withheld(report, [1, 2])
+                for n in (1, 2):
+                    self.assertIn(
+                        f"attempt {n} original request start and queue acknowledgment",
+                        report["coverage"]["input_gaps"],
+                    )
+                self.assertNotIn("original_request_and_queue_ack", report["checked"])
+
+    def test_destination_has_only_one_create_owner_across_covered_attempts(self):
+        # Test the corrected ownership index independently of provider transport.
+        row = self.rows("executions")[0]
+        selected = verify.AttemptRequest(starts={"selected"}, outputs={row["output_id"]})
+        other = "so_zzzzzzzzzzzz"
+        unrelated = verify.AttemptRequest(other_outputs={other})
+        competing_receipt = dict(row, output_id=other)
+        selection = verify.partition_executions(
+            [row, competing_receipt], selected, selected.outputs, 1, []
+        )
+        self.assertEqual(selection, ([row], {self.good["id"]}))
+        with patch.object(verify, "partition_executions", return_value=selection):
+            report = self.run_check("CONTRADICTORY", reason="CONFLICTING_COMMENT_OWNERSHIP")
+            self.assert_withheld(report, [1])
+
+        self.add_attempt()
+        earlier = verify.partition_executions([row], selected, selected.outputs, 1, [])
+        later = verify.partition_executions([competing_receipt], unrelated, selected.outputs, 2, [])
+        self.assertEqual(later, ([], {self.good["id"]}))
+        with (
+            patch.object(verify, "inspect_request_attempt", side_effect=[selected, unrelated]),
+            patch.object(verify, "partition_executions", side_effect=[earlier, later]),
+        ):
+            report = self.run_check("CONTRADICTORY", reason="CONFLICTING_COMMENT_OWNERSHIP")
+            self.assert_withheld(report, [1, 2])
+
+    def test_independent_requests_in_different_attempts(self):
+        later = self.add_attempt()
+        events = self.rows("session")
+        for event in events:
+            event["data"]["toolCallId"] = "independent_request"
+        self.write_rows("session", events, later)
+        result = self.rows("executions")[0]
+        self.write_rows("executions", [dict(result, url=self.wrong["html_url"])], later)
+        item = self.rows("items")[0]
+        self.write_rows("items", [dict(item, url=self.wrong["html_url"], id=self.wrong["id"])], later)
+        later["job_comment_id"] = self.wrong["id"]
+
+        for call, destination in (
+            (self.expect["tool_call_id"], self.good),
+            ("independent_request", self.wrong),
+        ):
+            with self.subTest(call=call):
+                self.expect["tool_call_id"] = call
+                report = self.run_check("ESTABLISHED", destination)
+                self.assertEqual(report["candidates"]["comment_ids"], [destination["id"]])
+                self.assertIn(str(destination["id"]), report["allowed_claim"])
+                self.assertEqual(report["coverage"]["attempts_inspected"], [1, 2])
+
+    def test_authenticated_forward_handoff_and_coverage(self):
+        # A successful rerun consumes one identified archive from a known failed attempt.
+        later = self.add_attempt()
+        del later["session"]
+        original = self.rows("executions")[0]
+        out = original["output_id"]
+        self.attempt.pop("job_comment_id")
+        self.attempt["state"] = "failure"
+        self.write_rows("executions", [dict(original, status="failure", url=None)])
+        self.write_rows("items", [])
+        contents = io.BytesIO()
+        descriptor = self.attempt["session"]
+        with ZipFile(contents, "w") as archive:
+            archive.writestr("agent-session.jsonl", (self.root / descriptor["path"]).read_bytes())
+            args = self.rows("session")[0]["data"]["arguments"]
+            queue = {"items": [dict(args, type="add_comment", output_id=out)], "errors": []}
+            archive.writestr("agent_output.json", json.dumps(queue))
+        archive_bytes = contents.getvalue()
+        checksum = verify.digest(archive_bytes)
+        descriptor.update(artifact_id=123, archive_sha256=checksum)
+        native_log = (
+            f"Preparing to download the following artifacts:\n"
+            f"- agent (ID: 123, Size: 99, Expected Digest: sha256:{checksum})\n"
+            "Total of 1 artifact(s) downloaded\nDownload artifact has finished successfully\n"
+        ).encode()
+        prefix = "repos/" + self.expect["repository"]
+        run_id = self.expect["run_id"]
+
+        def job(name, attempt, identifier, step):
+            return dict(
+                name=name,
+                run_attempt=attempt,
+                run_id=int(run_id),
+                id=identifier,
+                steps=[dict(name=step, number=4, conclusion="success")],
+            )
+
+        uploader = job("agent", 1, 1001, "Upload agent artifacts")
+        consumer = job("safe_outputs", 2, 1002, "Download agent output artifact")
+        reads = {
+            f"{prefix}/actions/jobs/1002/steps/4/logs": native_log,
+            f"{prefix}/actions/runs/{run_id}/attempts/1/jobs?per_page=100&page=1": {
+                "total_count": 1,
+                "jobs": [uploader],
+            },
+            f"{prefix}/actions/jobs/1001/steps/4/logs": b"Artifact agent has been successfully uploaded! Final size is 99 bytes. Artifact ID is 123\n",
+            f"{prefix}/actions/artifacts/123/zip": archive_bytes,
+        }
+        lock = (
+            verify.FIXTURES.parent / "consumer/.github/workflows/comment-producer.lock.yml"
+        ).read_bytes()
+
+        def acquire():
+            return verify.read_attempt_handoff(
+                self.expect, 2, [consumer], [self.attempt], lock, lambda path, **_: reads[path]
+            )
+
+        edge = acquire()
+        self.assertIsNotNone(edge)
+        proof = self.run_check("ESTABLISHED", attempt_handoffs={2: edge})
+        sources = proof["provenance"]["workflow_inputs"]
+        self.assertTrue(
+            any(
+                s.get("reason") == "VERIFIED_HANDOFF_FROM_ATTEMPT_1" and s["attempt"] == 2
+                for s in sources
+            )
+        )
+        self.assertIn(str(self.good["id"]), proof["allowed_claim"])
+        self.assertEqual(proof["coverage"]["attempts_inspected"], [1, 2])
+        for changed in (
+            replace(edge, source_attempt=2),
+            replace(edge, source_attempt=3),
+            replace(edge, run_id=str(int(run_id) + 1)),
+            replace(edge, archive_sha256="0" * 64),
+            replace(edge, queue={out: "0" * 64}),
+        ):
+            with self.subTest(changed=changed):
+                self.assert_withheld(
+                    self.run_check("MISSING_EVIDENCE", attempt_handoffs={2: changed}), [1, 2]
+                )
+        # Offline caller assertions do not authorize importing an earlier archive.
+        self.bundle["handoffs"] = {"2": {"source_attempt": 1, "artifact_id": 123}}
+        self.assert_withheld(self.run_check("MISSING_EVIDENCE"), [1, 2])
+        endpoint = f"{prefix}/actions/jobs/1002/steps/4/logs"
+        for altered in (
+            native_log.replace(b"Total of 1 ", b"Total of 2 "),
+            native_log.replace(b"Download artifact has finished successfully", b"partial"),
+            native_log.replace(checksum.encode(), b"0" * 64),
+        ):
+            reads[endpoint] = altered
+            self.assertIsNone(acquire())
+        reads[endpoint] = native_log
+        reads[f"{prefix}/actions/jobs/1001/steps/4/logs"] = b""
+        self.assertIsNone(acquire())
+
+    def test_retry_with_new_output_after_definitive_failure(self):
+        second = self.add_attempt()
+        original = self.rows("executions")[0]
+        self.attempt.pop("job_comment_id")
+        self.attempt["state"] = "failure"
+        self.write_rows("executions", [dict(original, status="failure", url=None)])
+        self.write_rows("items", [])
+        events = self.rows("session")
+        out = "so_zzzzzzzzzzzz"
+        events[1]["data"]["result"]["content"] = json.dumps({"result": "success", "output_id": out})
+        self.write_rows("session", events, second)
+        self.write_rows("executions", [dict(original, output_id=out)] * 2, second)
+        report = self.run_check("ESTABLISHED")
+        self.assertEqual(report["request"]["output_id"], out)
+        self.assertEqual(report["coverage"]["attempts_inspected"], [1, 2])
+        self.assertIn(str(self.good["id"]), report["allowed_claim"])
+        second["state"] = "in_progress"
+        self.write_rows("executions", [], second)
+        self.write_rows("items", [], second)
+        second.pop("job_comment_id")
+        report = self.run_check("PENDING")
+        self.assertEqual(report["request_to_record"], "AWAITING_EXECUTION")
+        self.assertEqual(report["coverage"]["attempts_inspected"], [1, 2])
 
     def test_attempt_provenance_and_declared_identifiers(self):
         self.attempt["items"].update(artifact_id=15548324411, archive_sha256="0" * 64)

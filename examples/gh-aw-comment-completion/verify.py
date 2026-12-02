@@ -4,12 +4,15 @@
 import argparse
 import hashlib
 import http.client
+import io
 import json
 import os
 import re
 import sys
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -197,7 +200,9 @@ def expectation(report, expected):
             invalid("Supply an exact lowercase SHA-256 for the requested content check.")
     if expected.get("tool_call_id") is None:
         if "request_body_sha256" not in expected:
-            invalid("Select the original tool call or supply its predeclared exact request body digest.")
+            invalid(
+                "Select the original tool call or supply its predeclared exact request body digest."
+            )
     elif not matches(CALL, expected["tool_call_id"]):
         invalid("The selected tool-call ID is invalid.")
     report["expected"] = dict(expected)
@@ -235,7 +240,7 @@ def observation(descriptor, origin):
             rf"https://api\.github\.com/repos/{REPO}/"
             r"(?:actions/runs/[0-9]+(?:/artifacts|/attempts/[0-9]+/jobs)?"
             r"(?:\?per_page=100&page=[0-9]+)?|actions/artifacts/[0-9]+/zip|"
-            r"contents/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml\?ref=[a-f0-9]{40})"
+            r"actions/jobs/[0-9]+/steps/[0-9]+/logs|contents/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml\?ref=[a-f0-9]{40})"
         )
         if not matches(github_path, endpoint):
             invalid("The attempted acquisition must identify a supported GitHub API endpoint.")
@@ -254,6 +259,7 @@ class Inputs:
         self.root = root.resolve()
         self.report = report
         self.inaccessible = []
+        self.archive_owners = {}
         self.gaps = report["coverage"]["input_gaps"]
 
     def record(self, attempt, role, meta):
@@ -277,7 +283,12 @@ class Inputs:
         if descriptor.get("source") != origin or not matches(HASH, descriptor.get("sha256")):
             invalid("Each attempt file must identify its producer artifact and SHA-256.")
         name = descriptor.get("path")
-        if not isinstance(name, str) or not name or Path(name).is_absolute() or ".." in Path(name).parts:
+        if (
+            not isinstance(name, str)
+            or not name
+            or Path(name).is_absolute()
+            or ".." in Path(name).parts
+        ):
             invalid("Use a relative artifact path within the bundle directory.")
         path = (self.root / name).resolve()
         if not path.is_relative_to(self.root):
@@ -304,6 +315,13 @@ class Inputs:
                 HASH, descriptor.get("archive_sha256")
             ):
                 invalid("Record a numeric GitHub artifact ID and its archive SHA-256 together.")
+            physical = (number, origin, descriptor["archive_sha256"])
+            owner = self.archive_owners.setdefault(descriptor["artifact_id"], physical)
+            if owner != physical:
+                contradiction(
+                    "CONFLICTING_ARTIFACT_ORIGIN",
+                    "One provider artifact is attributed to different uploads or archive digests.",
+                )
             meta.update(
                 artifact_id=descriptor["artifact_id"], archive_sha256=descriptor["archive_sha256"]
             )
@@ -438,10 +456,292 @@ def ack(data, strict):
     return out
 
 
-def request_outputs(report, expected, events, call, inputs):
-    starts = set()
-    outputs = set()
-    owners = {}
+@dataclass
+class AttemptRequest:
+    starts: set[str] = field(default_factory=set)
+    outputs: set[str] = field(default_factory=set)
+    other_outputs: set[str] = field(default_factory=set)
+
+
+@dataclass(frozen=True)
+class AttemptHandoff:
+    repository: str
+    workflow: str
+    run_id: str
+    source_attempt: int
+    destination_attempt: int
+    artifact_id: int
+    archive_sha256: str
+    session_sha256: str
+    log_endpoint: str
+    log_sha256: str
+    upload_endpoint: str
+    upload_sha256: str
+    queue: dict
+
+
+def successful_step(jobs, run_id, attempt, job_name, step_name):
+    matching = [
+        j
+        for j in jobs
+        if j.get("name") == job_name
+        and j.get("run_attempt") == attempt
+        and str(j.get("run_id")) == run_id
+        and positive(j.get("id"))
+    ]
+    if len(matching) == 1:
+        steps = [s for s in matching[0].get("steps", []) if s.get("name") == step_name]
+        if (
+            len(steps) == 1
+            and steps[0].get("conclusion") == "success"
+            and positive(steps[0].get("number"))
+        ):
+            return matching[0]["id"], steps[0]["number"]
+    return None
+
+
+def single_agent_download(raw):
+    if len(raw) > 2 * 1024 * 1024:
+        return None
+    # Only messages from the exact pinned download step participate in the proof.
+    lines = [re.sub(rb"^\d{4}-\d\d-\d\dT[\d:.]+Z ", b"", line) for line in raw.splitlines()]
+    listed = [line for line in lines if line.startswith(b"- ")]
+    if (
+        len(listed) != 1
+        or lines.count(b"Total of 1 artifact(s) downloaded") != 1
+        or lines.count(b"Download artifact has finished successfully") != 1
+        or lines.count(b"Preparing to download the following artifacts:") != 1
+    ):
+        return None
+    match = re.fullmatch(
+        rb"- agent \(ID: ([1-9][0-9]*), Size: [0-9]+, Expected Digest: sha256:([0-9a-f]{64})\)",
+        listed[0],
+    )
+    if match:
+        return int(match[1]), match[2].decode()
+    return None
+
+
+def queued_request_fingerprints(raw, descriptor):
+    if len(raw) > LIMIT or digest(raw) != descriptor["archive_sha256"]:
+        return {}
+    try:
+        with ZipFile(io.BytesIO(raw)) as archive:
+            members = {}
+            for name in ("agent-session.jsonl", "agent_output.json"):
+                found = [f for f in archive.infolist() if f.filename == name]
+                if len(found) != 1 or found[0].file_size > 24 * 1024 * 1024:
+                    return {}
+                members[name] = archive.read(found[0])
+        if digest(members["agent-session.jsonl"]) != descriptor["sha256"]:
+            return {}
+        envelope = obj(decode(members["agent_output.json"]))
+        if envelope.get("errors") != [] or not isinstance(envelope.get("items"), list):
+            return {}
+        result = {}
+        for row in envelope["items"]:
+            if not isinstance(row, dict) or row.get("type") != "add_comment":
+                continue
+            out = row.get("output_id")
+            if matches(OUTPUT, out):
+                args = {k: v for k, v in row.items() if k not in ("type", "output_id", "temporary_id")}
+                result[out] = (
+                    None if out in result else digest(json.dumps(args, sort_keys=True).encode())
+                )
+        return {k: v for k, v in result.items() if v}
+    except (BadZipFile, OSError, RuntimeError, NotImplementedError, Decision):
+        return {}
+
+
+def read_attempt_handoff(expected, number, jobs, prior_attempts, lock_bytes, api):
+    """Recognize the pinned download step's single, earlier, provider-identified agent archive."""
+    lock = lock_bytes.decode("utf-8")
+    job = re.search(r"(?ms)^  safe_outputs:\s*\n(.*?)(?=^  [\w-]+:\s*\n|\Z)", lock)
+    if not job:
+        return None
+    steps = job[1].split("      - name: ")
+    download = [s for s in steps if s.startswith("Download agent output artifact\n")]
+    if len(download) != 1:
+        return None
+    position = steps.index(download[0])
+    following = steps[position + 1 : position + 4]
+    if [s.partition("\n")[0] for s in following] != [
+        "Setup agent output environment variable",
+        "Configure GH_HOST for enterprise compatibility",
+        "Process Safe Outputs",
+    ]:
+        return None
+    if (
+        'echo "GH_AW_AGENT_OUTPUT=/tmp/gh-aw/agent_output.json" >> "$GITHUB_OUTPUT"' not in following[0]
+        or "require(path.join(actionsDir, 'process_safe_outputs.cjs'))" not in following[2]
+    ):
+        return None
+    lines = [line.strip() for line in download[0].splitlines()]
+    if (
+        lines
+        != [
+            "Download agent output artifact",
+            "id: download-agent-output",
+            "continue-on-error: true",
+            "uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2",
+            "with:",
+            'pattern: "{agent,agent-output-fallback}"',
+            "merge-multiple: true",
+            "path: /tmp/gh-aw/",
+        ]
+        or "GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}"
+        not in following[2]
+    ):
+        return None
+    run_id = expected["run_id"]
+    step = successful_step(jobs, run_id, number, "safe_outputs", "Download agent output artifact")
+    if not step:
+        return None
+    root = "repos/" + expected["repository"]
+    endpoint = f"{root}/actions/jobs/{step[0]}/steps/{step[1]}/logs"
+    raw = api(endpoint, binary=True)
+    identity = single_agent_download(raw)
+    if not identity:
+        return None
+    sources = [
+        a
+        for a in prior_attempts
+        if 1 <= a["number"] < number
+        and a.get("session", {}).get("artifact_id") == identity[0]
+        and a["session"].get("archive_sha256") == identity[1]
+    ]
+    if len(sources) != 1:
+        return None
+    source = sources[0]
+    origin = source["number"]
+    job_page = api(f"{root}/actions/runs/{run_id}/attempts/{origin}/jobs?per_page=100&page=1")
+    if job_page.get("total_count") != len(job_page.get("jobs", [])):
+        return None
+    upload = successful_step(job_page["jobs"], run_id, origin, "agent", "Upload agent artifacts")
+    if not upload:
+        return None
+    upload_endpoint = f"{root}/actions/jobs/{upload[0]}/steps/{upload[1]}/logs"
+    upload_log = api(upload_endpoint, binary=True)
+    ids = re.findall(
+        rb"Artifact agent has been successfully uploaded! Final size is [0-9]+ bytes\. Artifact ID is ([1-9][0-9]*)\s*$",
+        upload_log,
+        re.M,
+    )
+    if len(upload_log) > 2 * 1024 * 1024 or ids != [str(identity[0]).encode()]:
+        return None
+    archive = api(f"{root}/actions/artifacts/{identity[0]}/zip", binary=True)
+    queue = queued_request_fingerprints(archive, source["session"])
+    if not queue:
+        return None
+    return AttemptHandoff(
+        expected["repository"],
+        expected["workflow"],
+        run_id,
+        origin,
+        number,
+        *identity,
+        source["session"]["sha256"],
+        "https://api.github.com/" + endpoint,
+        digest(raw),
+        "https://api.github.com/" + upload_endpoint,
+        digest(upload_log),
+        queue,
+    )
+
+
+def apply_attempt_handoffs(requests, expected, attempts, handoffs, inputs):
+    by_number = {a["number"]: a for a in attempts}
+    for n, edge in handoffs.items():
+        if n not in by_number or by_number[n].get("session") is not None:
+            continue
+        source = by_number.get(edge.source_attempt, {}).get("session") or {}
+        source_request = requests.get(edge.source_attempt)
+        if (
+            edge.destination_attempt != n
+            or edge.source_attempt >= n
+            or source_request is None
+            or (edge.repository, edge.workflow, edge.run_id)
+            != (expected["repository"], expected["workflow"], expected["run_id"])
+            or (source.get("artifact_id"), source.get("archive_sha256"), source.get("sha256"))
+            != (edge.artifact_id, edge.archive_sha256, edge.session_sha256)
+        ):
+            inputs.gaps.append(f"attempt {n} verified forward handoff")
+            continue
+        forwarded = {
+            out for out in source_request.outputs if edge.queue.get(out) in source_request.starts
+        }
+        if not forwarded:
+            inputs.gaps.append(f"attempt {n} selected original queue item in the verified handoff")
+            continue
+        requests[n] = AttemptRequest(source_request.starts, forwarded, set(edge.queue) - forwarded)
+        inputs.record(
+            n,
+            "session",
+            {
+                "source": "agent",
+                "kind": "USER_PROVIDED",
+                "artifact_id": edge.artifact_id,
+                "archive_sha256": edge.archive_sha256,
+                "sha256": edge.session_sha256,
+                "reason": f"VERIFIED_HANDOFF_FROM_ATTEMPT_{edge.source_attempt}",
+            },
+        )
+        inputs.record(
+            edge.source_attempt,
+            "workflow",
+            {
+                "source": "workflow",
+                "kind": "USER_PROVIDED",
+                "sha256": edge.upload_sha256,
+                "endpoint": edge.upload_endpoint,
+                "observed_at": utc(),
+                "reason": "VERIFIED_ORIGIN_UPLOAD",
+            },
+        )
+        inputs.record(
+            n,
+            "workflow",
+            {
+                "source": "workflow",
+                "kind": "USER_PROVIDED",
+                "sha256": edge.log_sha256,
+                "endpoint": edge.log_endpoint,
+                "observed_at": utc(),
+                "reason": "VERIFIED_SINGLE_AGENT_DOWNLOAD",
+            },
+        )
+
+
+def request_fingerprint(expected, data):
+    args = obj(data.get("arguments"))
+    if args.get("target") not in (None, "issue") or any(
+        args.get(k) is not None
+        for k in ("comment_id", "commentId", "comment-id", "reply_to_id", "discussion_number")
+    ):
+        stop(
+            "UNSUPPORTED",
+            "COMMENT_REUSE_OR_OTHER_TARGET",
+            "The selected request may update a comment or target another object.",
+        )
+    if any(
+        k in args and str(args[k]) != str(expected["pr"])
+        for k in ("item_number", "issue_number", "pr-number")
+    ):
+        contradiction("WRONG_REQUEST_TARGET", "The selected request names another PR.")
+    if any(k in args and args[k] != expected["repository"] for k in ("repo", "repository")):
+        contradiction("WRONG_REQUEST_TARGET", "The selected request names another repository.")
+    if "request_body_sha256" in expected:
+        body = args.get("body")
+        if not isinstance(body, str) or digest(body.encode()) != expected["request_body_sha256"]:
+            contradiction(
+                "WRONG_REQUEST_CONTENT",
+                "The original request differs from the predeclared task body.",
+            )
+    return digest(json.dumps(args, sort_keys=True).encode())
+
+
+def inspect_request_attempt(expected, events, call):
+    request = AttemptRequest()
     for event, data in events:
         selected = data.get("toolCallId") == call
         if selected and data.get("toolName") != "safeoutputs-add_comment":
@@ -451,56 +751,51 @@ def request_outputs(report, expected, events, call, inputs):
                 "The selected call does not use safeoutputs-add_comment.",
             )
         if event == "tool.execution_start" and selected:
-            args = obj(data.get("arguments"))
-            if args.get("target") not in (None, "issue") or any(
-                args.get(k) is not None
-                for k in ("comment_id", "commentId", "comment-id", "reply_to_id", "discussion_number")
-            ):
-                stop(
-                    "UNSUPPORTED",
-                    "COMMENT_REUSE_OR_OTHER_TARGET",
-                    "The selected request may update a comment or target another object.",
-                )
-            if any(
-                k in args and str(args[k]) != str(expected["pr"])
-                for k in ("item_number", "issue_number", "pr-number")
-            ):
-                contradiction("WRONG_REQUEST_TARGET", "The selected request names another PR.")
-            if any(k in args and args[k] != expected["repository"] for k in ("repo", "repository")):
-                contradiction("WRONG_REQUEST_TARGET", "The selected request names another repository.")
-            if "request_body_sha256" in expected:
-                body = args.get("body")
-                if not isinstance(body, str) or digest(body.encode()) != expected["request_body_sha256"]:
-                    contradiction(
-                        "WRONG_REQUEST_CONTENT",
-                        "The original request differs from the predeclared task body.",
-                    )
-            starts.add(digest(json.dumps(args, sort_keys=True).encode()))
+            request.starts.add(request_fingerprint(expected, data))
         if event == "tool.execution_complete":
             out = ack(data, selected)
             if out:
-                owners.setdefault(out, set()).add(data.get("toolCallId"))
                 if selected:
-                    outputs.add(out)
+                    request.outputs.add(out)
+                else:
+                    request.other_outputs.add(out)
+    return request
+
+
+def request_outputs(report, expected, by_attempt, call, inputs):
+    requests = {n: inspect_request_attempt(expected, events, call) for n, events in by_attempt.items()}
+    starts = set()
+    outputs = set()
+    paired = False
+    ambiguous = False
+    for n, request in requests.items():
+        starts.update(request.starts)
+        outputs.update(request.outputs)
+        if request.starts and request.outputs:
+            paired = True
+        elif request.starts or request.outputs:
+            inputs.gaps.append(f"attempt {n} original request start and queue acknowledgment")
+        if (request.outputs & request.other_outputs) or len(request.outputs) > 1:
+            ambiguous = True
     report["candidates"]["output_ids"] = sorted(outputs)
-    if not starts or not outputs:
-        inputs.require_access()
-        missing(
-            "ORIGINAL_REQUEST_MISSING",
-            "The original request start or successful queue acknowledgment is missing.",
-            "Obtain the selected tool start and completion from the original agent session.",
-        )
-    if len(starts) != 1 or any(owners[out] != {call} for out in outputs):
+    if ambiguous or len(starts) > 1:
         stop(
             "AMBIGUOUS",
             "AMBIGUOUS_ORIGINAL_REQUEST",
-            "Request or output identities resolve to more than one interpretation.",
-            ["Supply an unambiguous original request and server-generated output ID."],
+            "The selected request or its acknowledged output has conflicting identities.",
+            ["Supply one unambiguous call and output identity within each attempt."],
+        )
+    if not paired:
+        inputs.require_access()
+        missing(
+            "ORIGINAL_REQUEST_MISSING",
+            "No inspected attempt contains both the selected request start and its successful queue acknowledgment.",
+            "Obtain both events from the same original attempt.",
         )
     if len(outputs) == 1:
         report["request"]["output_id"] = next(iter(outputs))
     checked(report, "original_request_and_queue_ack")
-    return outputs
+    return requests
 
 
 def execution_id(url, expected):
@@ -524,19 +819,56 @@ def execution_id(url, expected):
     return int(url[len(prefix) :])
 
 
-def inspect_receipts(report, expected, attempts, inputs, outputs, ack_attempts, observed_horizon):
+def final_comment_create(row):
+    return (
+        row.get("type") == "add_comment"
+        and row.get("status") == "success"
+        and row.get("staged") is False
+        and isinstance(row.get("url"), str)
+        and bool(row["url"])
+    )
+
+
+def partition_executions(rows, request, selected_outputs, number, gaps):
+    """Attribute executions only to an acknowledged start in this physical attempt."""
+    local_outputs = request.outputs if request.starts else set()
+    selected = []
+    other_comments = set()
+    for row in rows:
+        output = row.get("output_id")
+        if output in local_outputs:
+            selected.append(row)
+        elif final_comment_create(row):
+            identity = re.fullmatch(
+                rf"https://github\.com/{REPO}/(?:pull|issues)/[1-9][0-9]*"
+                r"#issuecomment-([1-9][0-9]{0,18})",
+                row["url"],
+            )
+            if identity:
+                other_comments.add(int(identity[1]))
+            if output in selected_outputs and output not in request.other_outputs:
+                gaps.append(f"attempt {number} original request for the successful execution")
+    return selected, other_comments
+
+
+def inspect_receipts(report, expected, attempts, inputs, requests, observed_horizon):
     effects = set()
+    successful_outputs = set()
+    other_destinations = set()
+    selected_outputs = set(report["candidates"]["output_ids"])
     local_gaps = []
     unresolved_job_id = False
-    seen_execution = False
+    executed_attempts = set()
     for attempt in attempts:
         n = attempt["number"]
         rows = inputs.rows(attempt, "executions")
         items = inputs.rows(attempt, "items")
-        chosen = [row for row in rows if row.get("output_id") in outputs]
+        request = requests[n]
+        chosen, others = partition_executions(rows, request, selected_outputs, n, local_gaps)
+        other_destinations.update(others)
         if chosen:
-            seen_execution = True
-        elif n in ack_attempts and attempt["state"] in TERMINAL:
+            executed_attempts.add(n)
+        elif request.starts and request.outputs and attempt["state"] in TERMINAL:
             local_gaps.append(f"attempt {n} execution for the acknowledged output")
         for row in chosen:
             if row.get("type") != "add_comment":
@@ -562,6 +894,7 @@ def inspect_receipts(report, expected, attempts, inputs, outputs, ack_attempts, 
                 continue
             cid = execution_id(row.get("url"), expected)
             effects.add(cid)
+            successful_outputs.add(row["output_id"])
             linked = [i for i in items if i.get("url") == row["url"] or i.get("id") == cid]
             if not linked:
                 local_gaps.append(f"attempt {n} agreeing item receipt")
@@ -594,31 +927,22 @@ def inspect_receipts(report, expected, attempts, inputs, outputs, ack_attempts, 
         if job_id is not None:
             if not positive(job_id):
                 invalid("The optional job comment ID must be a positive integer.")
-            first = next(
-                (
-                    row
-                    for row in rows
-                    if row.get("type") == "add_comment"
-                    and row.get("status") == "success"
-                    and row.get("staged") is False
-                    and row.get("url")
-                ),
-                None,
+            # The job supplies its first-success ID; corroborate that ID without
+            # treating the order of saved JSONL rows as execution order.
+            matching_urls = {
+                row["url"]
+                for row in rows
+                if final_comment_create(row)
+                and row.get("output_id") in request.outputs | request.other_outputs
+                and row["url"].endswith(f"#issuecomment-{job_id}")
+            }
+            explained = any(
+                i.get("id") == job_id
+                and i.get("url") in matching_urls
+                and i.get("status") == "success"
+                and i.get("type") == "add_comment"
+                for i in items
             )
-            explained = False
-            if first:
-                first_url = first["url"]
-                explained = (
-                    isinstance(first_url, str)
-                    and first_url.endswith(f"#issuecomment-{job_id}")
-                    and any(
-                        i.get("id") == job_id
-                        and i.get("url") == first_url
-                        and i.get("status") == "success"
-                        and i.get("type") == "add_comment"
-                        for i in items
-                    )
-                )
             report["cross_checks"].append(
                 {"attempt": n, "job_comment_id": job_id, "first_success_explained": explained}
             )
@@ -630,6 +954,11 @@ def inspect_receipts(report, expected, attempts, inputs, outputs, ack_attempts, 
             "MULTIPLE_DISTINCT_COMMENTS",
             "The selected request has successful executions for multiple distinct comments.",
         )
+    if effects & other_destinations:
+        contradiction(
+            "CONFLICTING_COMMENT_OWNERSHIP",
+            "Another create execution claims the same destination comment as the selected request.",
+        )
     if observed_horizon != expected["last_attempt"]:
         missing(
             "ATTEMPT_HORIZON_CHANGED",
@@ -637,11 +966,11 @@ def inspect_receipts(report, expected, attempts, inputs, outputs, ack_attempts, 
             "Select the current horizon and reacquire all relevant attempts.",
         )
     inputs.require_access()
-    if len(outputs) > 1:
+    if len(successful_outputs) > 1:
         stop(
             "AMBIGUOUS",
             "MULTIPLE_OUTPUT_IDS",
-            "The selected call has multiple server-generated output IDs.",
+            "Multiple successful output IDs claim the same destination for the selected call.",
             ["Identify the original request and reconcile the acknowledgments."],
         )
     if report["coverage"]["missing_attempts"]:
@@ -656,14 +985,16 @@ def inspect_receipts(report, expected, attempts, inputs, outputs, ack_attempts, 
             "A relevant safe_outputs job state is unknown.",
             "Obtain terminal state for every relevant attempt.",
         )
+    inputs.gaps.extend(local_gaps)
     pending = [a for a in attempts if a["state"] in PENDING_STATES]
     if pending:
         if (
             not effects
-            and not seen_execution
             and len(pending) == 1
+            and expected["last_attempt"] not in executed_attempts
             and pending[0]["number"] == expected["last_attempt"]
-            and pending[0]["number"] in ack_attempts
+            and requests[pending[0]["number"]].starts
+            and requests[pending[0]["number"]].outputs
         ):
             # A missing earlier attempt artifact still blocks a queued-only statement.
             prefix = f"attempt {pending[0]['number']} "
@@ -679,7 +1010,6 @@ def inspect_receipts(report, expected, attempts, inputs, outputs, ack_attempts, 
             "A relevant attempt is still running.",
             "Wait for terminal execution evidence.",
         )
-    inputs.gaps.extend(local_gaps)
     if inputs.gaps:
         missing(
             "INCOMPLETE_RECEIPTS",
@@ -699,6 +1029,7 @@ def inspect_receipts(report, expected, attempts, inputs, outputs, ack_attempts, 
             "The published first-comment output conflicts with the available receipts.",
             ["Obtain the receipts for the first successful comment in the same job."],
         )
+    report["request"]["output_id"] = successful_outputs.pop()
     checked(report, "execution_to_item_within_inspected_attempts")
     return effects.pop()
 
@@ -725,7 +1056,7 @@ def github_get(endpoint):
         return bounded(response, 2 * 1024 * 1024)
 
 
-def verify_destination(report, expected, cid, args):
+def verify_destination(report, expected, cid, args, github_reader=None):
     endpoint = f"https://api.github.com/repos/{expected['repository']}/issues/comments/{cid}"
     origin = "NOT_ACQUIRED"
     if args.github_read:
@@ -733,7 +1064,7 @@ def verify_destination(report, expected, cid, args):
         meta = {"kind": "ACQUISITION_UNAVAILABLE", "endpoint": endpoint, "observed_at": utc()}
         report["provenance"]["destination"] = meta
         try:
-            raw = github_get(endpoint)
+            raw = (github_reader or github_get)(endpoint)
         except HTTPError as error:
             meta.update(observed_at=utc(), http_status=error.code)
             stop(
@@ -850,7 +1181,7 @@ def verify_destination(report, expected, cid, args):
     return claim
 
 
-def evaluate(args):
+def evaluate(args, *, github_reader=None, attempt_handoffs=None):
     report = new_report()
     try:
         if args.profile != PROFILE:
@@ -873,28 +1204,20 @@ def evaluate(args):
                 "Select the current horizon and reacquire all relevant attempts.",
             )
         inputs = Inputs(args.bundle.parent, report)
-        events = []
+        handoffs = attempt_handoffs or {}
         by_attempt = {}
         for a in attempts:
-            session = inputs.rows(a, "session")
-            by_attempt[a["number"]] = list(get_events(session))
-            events.extend(by_attempt[a["number"]])
-        call = select_call(report, expected, events, inputs)
-        outputs = request_outputs(report, expected, events, call, inputs)
-        ack_attempts = {
-            n
-            for n, entries in by_attempt.items()
-            if any(
-                event == "tool.execution_complete"
-                and data.get("toolCallId") == call
-                and ack(data, True) in outputs
-                for event, data in entries
-            )
-        }
-        cid = inspect_receipts(
-            report, expected, attempts, inputs, outputs, ack_attempts, observed_horizon
-        )
-        claim = verify_destination(report, expected, cid, args)
+            n = a["number"]
+            if n in handoffs and a.get("session") is None:
+                by_attempt[n] = []
+            else:
+                by_attempt[n] = list(get_events(inputs.rows(a, "session")))
+        all_events = (entry for events in by_attempt.values() for entry in events)
+        call = select_call(report, expected, all_events, inputs)
+        requests = request_outputs(report, expected, by_attempt, call, inputs)
+        apply_attempt_handoffs(requests, expected, attempts, handoffs, inputs)
+        cid = inspect_receipts(report, expected, attempts, inputs, requests, observed_horizon)
+        claim = verify_destination(report, expected, cid, args, github_reader)
         report.update(
             verdict="ESTABLISHED",
             reasons=["EXACT_REQUEST_TO_RECORD"],
@@ -902,14 +1225,7 @@ def evaluate(args):
             next_evidence=[],
         )
     except Decision as decision:
-        report.update(
-            verdict=decision.state,
-            reasons=[decision.reason],
-            allowed_claim=decision.claim,
-            next_evidence=decision.next_evidence,
-        )
-        if decision.state == "PENDING":
-            report["request_to_record"] = "AWAITING_EXECUTION"
+        return fail_report(report, decision)
     except OSError:
         report.update(
             verdict="ACQUISITION_UNAVAILABLE",
@@ -939,6 +1255,19 @@ def evaluate(args):
     return report
 
 
+def fail_report(report, decision):
+    report.update(
+        verdict=decision.state,
+        exit_code=EXITS[decision.state],
+        reasons=[decision.reason],
+        allowed_claim=decision.claim,
+        next_evidence=decision.next_evidence,
+    )
+    if decision.state == "PENDING":
+        report["request_to_record"] = "AWAITING_EXECUTION"
+    return report
+
+
 def summary(report):
     coverage = report["coverage"]
 
@@ -959,6 +1288,11 @@ def summary(report):
         if values:
             lines.append(key.replace("_", " ").capitalize() + ": " + numbers(values) + ".")
     for meta in report["provenance"]["workflow_inputs"]:
+        handoff = re.fullmatch(r"VERIFIED_HANDOFF_FROM_ATTEMPT_([0-9]+)", meta.get("reason", ""))
+        if handoff:
+            lines.append(
+                f"Attempt {meta['attempt']} consumed the selected queue item from agent artifact {meta['artifact_id']} uploaded in attempt {handoff[1]}."
+            )
         if "observed_at" in meta:
             lines.append(
                 f"Acquisition: {meta['role']} ({meta.get('endpoint', meta.get('source', 'local file'))}) at {meta['observed_at']}."
@@ -997,17 +1331,21 @@ class Arguments(argparse.ArgumentParser):
         self.exit(4, "Invalid arguments. See --help.\n")
 
 
-def main(argv=None):
+def main(argv=None, *, github_reader=None, attempt_handoffs=None):
     parser = Arguments(description=__doc__)
     parser.add_argument(
         "--example", action="store_true", help="replay the two offline regression fixtures"
     )
     parser.add_argument("--profile", default=PROFILE)
     parser.add_argument("--expect", type=Path, help="independently selected request and run scope")
-    parser.add_argument("--bundle", type=Path, help="manifest pointing to attempt-scoped original files")
+    parser.add_argument(
+        "--bundle", type=Path, help="manifest pointing to attempt-scoped original files"
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
-        "--github-read", action="store_true", help="explicit read of the receipt-selected GitHub comment"
+        "--github-read",
+        action="store_true",
+        help="explicit read of the receipt-selected GitHub comment",
     )
     group.add_argument(
         "--from-file", type=Path, help="saved GitHub issue comment JSON (or an array of candidates)"
@@ -1033,15 +1371,22 @@ def main(argv=None):
         return example()
     if not args.expect or not args.bundle:
         parser.error("--expect and --bundle are required")
-    report = evaluate(args)
+    return write_report(
+        evaluate(args, github_reader=github_reader, attempt_handoffs=attempt_handoffs),
+        args.out,
+        args.summary,
+    )
+
+
+def write_report(report, out=None, summary_path=None):
     payload = json.dumps(report, indent=2, sort_keys=True) + "\n"
     try:
-        if args.out:
-            args.out.write_text(payload, encoding="utf-8")
+        if out:
+            out.write_text(payload, encoding="utf-8")
         else:
             sys.stdout.write(payload)
-        if args.summary:
-            args.summary.write_text(summary(report), encoding="utf-8")
+        if summary_path:
+            summary_path.write_text(summary(report), encoding="utf-8")
     except OSError:
         print("Cannot confirm. Failed to write completion report or summary.", file=sys.stderr)
         return EXITS["INTERNAL_ERROR"]

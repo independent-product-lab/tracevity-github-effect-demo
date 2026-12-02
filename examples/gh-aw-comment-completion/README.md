@@ -2,7 +2,7 @@
 
 [Run the offline example](#run-the-offline-example) · [Verify an existing workflow](#verify-an-existing-workflow)
 
-**Supported request:** create one new, top-level PR conversation comment with the Copilot deferred `safeoutputs-add_comment` profile exercised on gh-aw 1.4.2. It uses the original session and both safe-output receipt files. An OpenTelemetry export is optional. Inline review comments, edits and status-comment reuse require a different check.
+**Supported request.** create one new, top-level PR conversation comment with the Copilot deferred `safeoutputs-add_comment` profile exercised on gh-aw 1.4.2. It uses the original session and both safe-output receipt files. An OpenTelemetry export is optional. Inline review comments, edits and status-comment reuse require a different check.
 
 ## Run the offline example
 
@@ -29,10 +29,59 @@ The example command exits zero when it reproduces *both* expected outcomes. Its 
 
 ### Copy the downstream job
 
-1. From this pinned checkout, vendor this example directory at `examples/gh-aw-comment-completion/` in the consuming repository. Copy the [shared verification job](consumer/.github/workflows/shared/verify-comment.md) to `.github/workflows/shared/verify-comment.md`. Keep its checkout pointed at the trusted base revision on PRs. The consumer must already contain the reviewed verifier and producer lock on that revision.
-2. Add `shared/verify-comment.md` to the existing producer's frontmatter `imports`. The [complete illustrative producer](consumer/.github/workflows/comment-producer.md) shows how to provide the target PR and an independent task expectation. Its own manual producer creates a comment when separately dispatched. The downstream job only reads. In an existing workflow, map `workflow_task()` to the task's recorded tool-call ID or the expected body digest and its actual target PR. The supplied producer's exact body is `Receipt check for run RUN_ID on PR #PR.` including the period and no trailing newline. Each team can preserve its own task's comment format.
-3. Compile the producer with [gh-aw **v1.4.2**](https://github.com/github/gh-aw/releases/tag/v1.4.2). From the consuming repository root, run `gh aw compile comment-producer` with that version, substituting your producer name. Review the [compiled example](consumer/.github/workflows/comment-producer.lock.yml). Verify the generated `verify_comment` job depends on `agent` and `safe_outputs`, uses `always()` including failed terminal outcomes, has only the three read permissions, and resolves vendored code from trusted source. gh-aw can add detection conditions for other configurations. Preserve your workflow's protections and review its emitted job before relying on that integration. The reference producer uses the smoke producer's detection setting.
-4. Read the uploaded `completion-report-N` artifact (member `completion-report.json`) in the finalizing job, including failed runs. Use its `allowed_claim` and `reasons` directly. The verifier writes the same decision to the Actions step summary and exits with the verdict's code. GitHub's `always()` upload step preserves that report on a negative verdict. Re-reading is the recovery action for acquisition failure.
+1. Vendor this example directory at `examples/gh-aw-comment-completion/` in the consuming repository. Copy the [shared verification job](consumer/.github/workflows/shared/verify-comment.md) to `.github/workflows/shared/verify-comment.md`. Its PR checkout uses the reviewed base revision. That revision must contain both the verifier and the reviewed producer lock.
+2. Import `shared/verify-comment.md` from the producer. Provide a reviewed job named `select_request` with the outputs `expectation_json` and `selection_status`. The [complete producer](consumer/.github/workflows/comment-producer.md) shows a dynamically written report. Its dispatch input names the PR. Its prompt assigns a first-line marker containing the run and PR, then asks the agent to write the rest in its own words. The selector reads this attempt's original agent session, matches the assigned first line and explicit PR on the original add-comment request, and emits its unique call ID. It reads no execution, item or GitHub comment to choose the ID. The included producer creates a comment when manually dispatched.
+3. Compile with [gh-aw v1.4.2](https://github.com/github/gh-aw/releases/tag/v1.4.2) from the consuming repository root using `gh aw compile --validate comment-producer`, substituting the producer name. Review the [compiled example](consumer/.github/workflows/comment-producer.lock.yml). The verifier depends on `agent`, `safe_outputs` and `select_request`, runs under `always()`, and uses three read permissions. gh-aw can add detection conditions for other configurations. Preserve your workflow's protections and review its emitted job. The reference producer uses the smoke producer's detection setting.
+4. Read the final job's `completion-report-N/completion-report.json` artifact and its Actions step summary, including failed runs. Both use the same `allowed_claim` and `reasons`. Rerun only the read if the artifact or destination was unavailable.
+
+#### Supply a trusted selector
+
+| Independent input | Source in the compiled consuming workflow |
+| --- | --- |
+| Repository, workflow, run, attempt horizon | Native `GITHUB_REPOSITORY`, `GITHUB_WORKFLOW_REF`, `GITHUB_RUN_ID`, and `GITHUB_RUN_ATTEMPT`. The verifier inspects attempts 1 through that horizon. |
+| Target PR | `EXPECTED_PR` from the triggering PR or a maintainer-selected dispatch input. |
+| Operation and object | The configured task performs `create` of `github.issue_comment`. |
+| Original call for a dynamic body | The reviewed `select_request` job matches its task marker against the original request in this attempt. Alternatively, a trusted producer may already have captured the ID when it issued the tool call. |
+| Predeclared exact request text | The task owner computes the lowercase SHA-256 of the exact UTF-8 body before the agent runs. |
+| Optional content comparison | A separate `body_sha256` covers the complete expected **destination** body, including any added footer. |
+
+The shared job accepts compact JSON through `TRUSTED_EXPECTATION_JSON`. A producer can write the job outputs using any language. It must supply the complete trusted task scope and exactly one original request selector. Bind the producer's original assignment and code on a reviewed revision. An ID discovered in a destination, in an execution result, or by choosing whichever comment passed cannot supply that expectation.
+
+```json
+{"repository":"example/project","pr":37,"operation":"create","object":"github.issue_comment","workflow":".github/workflows/comment-producer.lock.yml","run_id":"12001","last_attempt":2,"tool_call_id":"recorded_original_call","claim_scope":"fresh_destination"}
+```
+
+The supplied helper writes `expectation_json` and `selection_status` to `GITHUB_OUTPUT`; each command below is an alternative invocation in the trusted producer job. The first uses the same marker that the task assigned. The second consumes the actual native ID captured by the calling producer. The third consumes a digest supplied by the task owner. Supply your own inputs in the workflow YAML. All three use the runner scope and `EXPECTED_PR` automatically.
+
+```sh
+example=examples/gh-aw-comment-completion
+python3 "$example/select_request.py" --marker "$ASSIGNED_FIRST_LINE"
+python3 "$example/select_request.py" --tool-call-id "$ORIGINAL_TOOL_CALL_ID"
+python3 "$example/select_request.py" --request-body-sha256 "$PREDECLARED_REQUEST_BODY_SHA256"
+```
+
+The example marker can repeat on a rerun. Selection reads only the current attempt's agent archive and the independent expectation identifies its exact run and attempt horizon. An absent or malformed PR, missing or ambiguous selector, or stale expectation produces an actionable JSON verdict and job summary before any comment GET. The original request and its output must still join to execution and items within the verified attempt coverage. Both the local adapter and the job use `gh api --hostname github.com` for artifacts, workflow contents and the exact comment. Use the same authenticated GitHub CLI account or `GH_TOKEN` with access to all three resources in a private repository.
+
+#### Exercise the compiled consumer
+
+From a new directory, clone the reference tag and vendor its verifier and example workflow into a separate local Git repository. Use the pinned gh-aw v1.4.2 compiler and an authenticated GitHub CLI reader. These commands compile and exercise the steps locally. They create no issue or pull request comment.
+
+```sh
+git clone --depth 1 --branch gh-aw-comment-completion-v1.1.0 \
+  https://github.com/independent-product-lab/tracevity-github-effect-demo.git reference
+git init consumer
+example=examples/gh-aw-comment-completion
+mkdir -p consumer/examples
+cp -R "reference/$example" consumer/examples/
+cp -R "reference/$example/consumer/.github" consumer/
+cd consumer
+gh aw compile --validate comment-producer
+cmp .github/workflows/comment-producer.lock.yml "$example/consumer/.github/workflows/comment-producer.lock.yml"
+python3 -m unittest discover -s "$example" -v
+python3 "$example/qualification/readback.py" --out-dir ../readback
+```
+
+The [hosted read-only workflow](../../.github/workflows/comment-completion-readback.yml) exercises the same command. Its original-run report identifies whether the runner could read the historical Actions archives and exact GitHub comment. The remaining cases use controlled producer inputs with two existing public comments on the same PR, including reversed candidate order and incomplete or conflicting receipt histories. Only the selected positive cases permit a real comment GET. Each case saves its exit, endpoints, JSON verdict and Markdown summary. A runner with restricted access to the original archives preserves its acquisition failure separately.
 
 ### Map original artifacts to a run
 
@@ -43,7 +92,7 @@ The example command exits zero when it reproduces *both* expected outcomes. Its 
 | `safe-outputs-items` | `safe-output-items.jsonl` | Item type, numeric comment ID, repository and PR `number`; the item has no `output_id` |
 | GitHub issue-comment API | `GET /repos/OWNER/REPO/issues/comments/ID` | Provider's record of the selected comment at acquisition time |
 
-The adapter checks the run's repository, workflow path and current attempt horizon. It compares the compiled workflow to the maintainer's reviewed digest, inspects its compiler/engine/setup/gateway and supported creation configuration, then reads all declared attempts. A matching artifact must fall in the corresponding producer job's named upload step and have a matching provider archive digest. Ambiguous or unavailable coverage leaves a gap. Neither a job-wide first `comment_id` nor a temporary reference selects the destination. Repeated receipts for one ID do not by themselves demonstrate duplicate writes. Two distinct successful effects for the selected call violate the one-comment claim.
+The adapter checks the run's repository, workflow path and current attempt horizon. It compares the compiled workflow to the maintainer's reviewed digest, inspects its compiler/engine/setup/gateway and supported creation configuration, then reads all declared attempts. A matching artifact must fall in the corresponding producer job's named upload step and have a matching provider archive digest. An execution on a later attempt can use a request from an earlier attempt only when the verifier observes a forward handoff. For the supported gh-aw lock, its authenticated read must identify the one earlier agent archive downloaded by the consumer step, the original upload identity and digest, and the selected request and output in that archive's queue. A merged or unidentified download, reversed edge or caller-supplied assertion leaves a gap. For a retry without a new original session, a trusted producer that retained the original call ID can nominate it for the current attempt horizon with `--tool-call-id`. Ambiguous or unavailable coverage leaves a gap. Neither a job-wide first `comment_id` nor a temporary reference selects the destination. Repeated receipts for one ID do not by themselves demonstrate duplicate writes. Two distinct successful effects for the selected call violate the one-comment claim.
 
 **Example with an existing public run.** While its two Actions artifacts remain available, the following reads the original job's files and requests the exact current GitHub comment. It needs a GitHub CLI session with artifact-read access. If an artifact expires or the comment disappears, keep the resulting unconfirmed verdict. This root-relative command uses the inspected workflow's immutable lock digest.
 

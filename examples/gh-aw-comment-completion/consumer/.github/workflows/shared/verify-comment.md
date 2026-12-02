@@ -2,7 +2,7 @@
 jobs:
   verify_comment:
     name: Verify the selected comment
-    needs: [agent, safe_outputs]
+    needs: [agent, safe_outputs, select_request]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -24,6 +24,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
+          TRUSTED_EXPECTATION_JSON: ${{ needs.select_request.outputs.expectation_json }}
+          SELECTION_STATUS: ${{ needs.select_request.outputs.selection_status }}
           SAFE_OUTPUTS_STATE: ${{ needs.safe_outputs.result }}
           JOB_COMMENT_ID: ${{ needs.safe_outputs.outputs.comment_id }}
         run: |

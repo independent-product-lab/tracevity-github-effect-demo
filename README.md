@@ -2,7 +2,7 @@
 
 [Run the offline example](examples/gh-aw-comment-completion/README.md#run-the-offline-example) · [Verify an existing workflow](examples/gh-aw-comment-completion/README.md#verify-an-existing-workflow)
 
-A deferred `add_comment` can return success while GitHub is still waiting to create the comment. Follow the selected tool call through its execution and item receipts to the exact comment on the intended pull request. The offline example shows what happens when you supply another real comment on that same PR.
+A deferred `add_comment` can return success while GitHub is still waiting to create the comment. Follow the selected tool call through its execution and item receipts to the exact comment on the intended pull request. The offline example shows what happens when you supply another real comment on that same PR. For a dynamically written comment, the consuming workflow can select its original call from the trusted task and agent session, then pass the scoped expectation to the compiled read-only job.
 
 ## Immediate-write OpenTelemetry demo
 
