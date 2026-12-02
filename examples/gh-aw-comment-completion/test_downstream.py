@@ -14,7 +14,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import downstream as runner
-import verify
+import select_request
 
 HERE = Path(__file__).resolve().parent
 LOCK_PATH = ".github/workflows/comment-producer.lock.yml"
@@ -56,7 +56,7 @@ class RunnerTests(unittest.TestCase):
                     for line in members["agent-session.jsonl"].splitlines()
                 ]
                 rows[0]["data"]["arguments"]["body"] = (
-                    f"Receipt check for run {RUN} on PR #{PR}."
+                    f"Build report for run {RUN} on PR #{PR}\n\nThe report text is dynamic."
                 )
                 members["agent-session.jsonl"] = b"".join(
                     json.dumps(r).encode() + b"\n" for r in rows
@@ -90,7 +90,10 @@ class RunnerTests(unittest.TestCase):
                     ],
                 }
             )
+        self.expected = json.loads((FIXTURES / "expected-request.json").read_bytes())
+        self.expected.update(workflow=LOCK_PATH, claim_scope="fresh_destination")
         self.env = {
+            "TRUSTED_EXPECTATION_JSON": json.dumps(self.expected),
             "GITHUB_REPOSITORY": REPO,
             "GITHUB_RUN_ID": RUN,
             "GITHUB_RUN_ATTEMPT": "1",
@@ -127,7 +130,10 @@ class RunnerTests(unittest.TestCase):
 
     def run_emitted(self, verdict, code, *, wrong=False, reads=1):
         self.assertIn("    if: ${{ always() }}", JOB)
-        self.assertIn("    needs:\n      - agent\n      - safe_outputs\n", JOB)
+        self.assertIn(
+            "    needs:\n      - agent\n      - safe_outputs\n      - select_request\n",
+            JOB,
+        )
         self.assertIn(
             "ref: ${{ github.event.pull_request.base.sha || github.workflow_sha }}", JOB
         )
@@ -154,7 +160,9 @@ class RunnerTests(unittest.TestCase):
             contextlib.chdir(self.root),
             patch.object(runner, "api", side_effect=self.api),
             patch.object(
-                verify, "github_get", return_value=(FIXTURES / saved).read_bytes()
+                runner,
+                "authenticated_comment",
+                return_value=(FIXTURES / saved).read_bytes(),
             ) as get,
         ):
             command = shlex.split(os.path.expandvars(step.replace("\\\n", " ")))
@@ -193,6 +201,164 @@ class RunnerTests(unittest.TestCase):
     def test_artifact_name_collision(self):
         self.archives.append(dict(self.archives[0], id=99))
         self.run_emitted("MISSING_EVIDENCE", 3, reads=0)
+
+    def test_trusted_expectation_fails_before_any_read(self):
+        cases = [
+            ({"EXPECTED_PR": ""}, "MISSING_EVIDENCE", 3),
+            ({"EXPECTED_PR": "3.7"}, "INVALID_INPUT", 4),
+            ({"TRUSTED_EXPECTATION_JSON": ""}, "MISSING_EVIDENCE", 3),
+            (
+                {"TRUSTED_EXPECTATION_JSON": "", "SELECTION_STATUS": "AMBIGUOUS"},
+                "AMBIGUOUS",
+                3,
+            ),
+            (
+                {"TRUSTED_EXPECTATION_JSON": "", "SELECTION_STATUS": "INVALID"},
+                "INVALID_INPUT",
+                4,
+            ),
+            (
+                {"TRUSTED_EXPECTATION_JSON": "", "SELECTION_STATUS": "UNAVAILABLE"},
+                "ACQUISITION_UNAVAILABLE",
+                3,
+            ),
+            (
+                {"TRUSTED_EXPECTATION_JSON": '{"repository":1,"repository":2}'},
+                "INVALID_INPUT",
+                4,
+            ),
+        ]
+        for field, value in (
+            ("pr", PR + 1),
+            ("workflow", ".github/workflows/other.lock.yml"),
+            ("repository", "other/repo"),
+            ("run_id", "1"),
+            ("last_attempt", 2),
+            ("operation", "update"),
+        ):
+            cases.append(
+                (
+                    {
+                        "TRUSTED_EXPECTATION_JSON": json.dumps(
+                            dict(self.expected, **{field: value})
+                        )
+                    },
+                    "CONTRADICTORY",
+                    2,
+                )
+            )
+        for selector, state in (
+            ({"request_body_sha256": "1" * 64}, "AMBIGUOUS"),
+            ({"tool_call_id": None}, "MISSING_EVIDENCE"),
+        ):
+            cases.append(
+                (
+                    {
+                        "TRUSTED_EXPECTATION_JSON": json.dumps(
+                            {**self.expected, **selector}
+                        )
+                    },
+                    state,
+                    3,
+                )
+            )
+        for changes, state, code in cases:
+            with self.subTest(changes=changes), patch.dict(self.env, changes):
+                result = self.run_emitted(state, code, reads=0)
+                self.assertTrue(result["next_evidence"])
+                self.assertEqual(self.reads, [])
+
+    def test_invalid_local_arguments_produce_both_outputs(self):
+        output, summary = self.root / "report.json", self.root / "summary.md"
+        with patch.object(runner, "api") as api:
+            code = runner.main(
+                [
+                    "--expect",
+                    "a.json",
+                    "--workflow-task",
+                    "--github-read",
+                    "--out",
+                    str(output),
+                    "--summary",
+                    str(summary),
+                ]
+            )
+            api.assert_not_called()
+        report = json.loads(output.read_bytes())
+        self.assertEqual((code, report["verdict"]), (4, "INVALID_INPUT"))
+        self.assertIn(report["allowed_claim"], summary.read_text())
+
+    def test_dynamic_original_nomination_and_static_handoffs(self):
+        output = self.root / "job-output"
+        self.env["GITHUB_OUTPUT"] = str(output)
+        marker = f"Build report for run {RUN} on PR #{PR}"
+        with (
+            patch.dict(os.environ, self.env, clear=True),
+            patch.object(runner, "api", side_effect=self.api),
+        ):
+            for mode, value, field in [
+                ("--marker", marker, "tool_call_id"),
+                ("--tool-call-id", self.expected["tool_call_id"], "tool_call_id"),
+                ("--request-body-sha256", "a" * 64, "request_body_sha256"),
+            ]:
+                output.unlink(missing_ok=True)
+                self.reads.clear()
+                self.assertEqual(select_request.main([mode, value]), 0)
+                lines = output.read_text().splitlines()
+                chosen = json.loads(lines[1].split("=", 1)[1])
+                self.assertEqual(lines[0], "selection_status=SELECTED")
+                self.assertEqual(
+                    chosen[field],
+                    "a" * 64
+                    if field == "request_body_sha256"
+                    else self.expected["tool_call_id"],
+                )
+                self.assertEqual(chosen["last_attempt"], 1)
+                self.assertFalse(
+                    any("issues/comments" in r or "/11/zip" in r for r in self.reads)
+                )
+                self.assertEqual(bool(self.reads), mode == "--marker")
+            for count, status in ((0, "MISSING"), (2, "AMBIGUOUS")):
+                with self.subTest(count=count):
+                    source = json.loads(
+                        (FIXTURES / "agent-session.jsonl").read_text().splitlines()[0]
+                    )
+                    matching = []
+                    for n in range(count):
+                        source["data"].update(toolCallId=f"bounded_call_{n}")
+                        source["data"]["arguments"]["body"] = (
+                            marker + "\nUnique report " + str(n)
+                        )
+                        matching.append(json.dumps(source))
+                    blob = zip_rows({"agent-session.jsonl": "\n".join(matching)})
+                    self.blobs[10] = blob
+                    self.archives[0].update(
+                        digest="sha256:" + runner.sha256(blob), size_in_bytes=len(blob)
+                    )
+                    output.unlink()
+                    self.assertEqual(select_request.main(["--marker", marker]), 3)
+                    self.assertEqual(
+                        output.read_text().splitlines(),
+                        [f"selection_status={status}", "expectation_json="],
+                    )
+
+    def test_local_artifact_and_comment_get_use_same_gh_authentication(self):
+        with patch.object(runner.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b"{}"
+            path = "repos/example/private/actions/runs/1"
+            dest = "repos/example/private/issues/comments/2"
+            self.assertEqual(runner.api(path), {})
+            self.assertEqual(
+                runner.authenticated_comment("https://api.github.com/" + dest), b"{}"
+            )
+            self.assertEqual(
+                [call.args[0] for call in run.call_args_list],
+                [
+                    ["gh", "api", "--hostname", "github.com", "--method", "GET", p]
+                    for p in (path, dest)
+                ],
+            )
 
     def test_corrupt_archive(self):
         self.archives[0]["digest"] = "sha256:" + "0" * 64

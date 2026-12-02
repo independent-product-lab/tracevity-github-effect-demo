@@ -1,0 +1,64 @@
+name: Read-only comment completion readback
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+  issues: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check out the selected owned example revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compile the vendored workflow in a clean consuming repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          compiler="$RUNNER_TEMP/gh-aw"
+          curl --fail --silent --show-error --location \
+            https://github.com/github/gh-aw/releases/download/v1.4.2/linux-amd64 -o "$compiler"
+          echo "b7dcb28921e7c55a28e07b19356fa20bea74e6de330b79955aded31314f90430  $compiler" | sha256sum -c -
+          chmod +x "$compiler"
+          project="$RUNNER_TEMP/consumer"
+          example=examples/gh-aw-comment-completion
+          cp -R "$example/consumer" "$project"
+          mkdir -p "$project/examples"
+          cp -R "$example" "$project/examples/"
+          rm "$project/.github/workflows/comment-producer.lock.yml"
+          git -C "$project" init -q
+          git -C "$project" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          (cd "$project" && "$compiler" compile --validate comment-producer)
+          cmp "$project/.github/workflows/comment-producer.lock.yml" "$example/consumer/.github/workflows/comment-producer.lock.yml"
+          cd "$project"
+          python3 "$example/verify.py" --example
+          python3 -m unittest discover -s "$example" -v
+      - name: Check original artifacts and exercise the emitted steps with existing public records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          python3 examples/gh-aw-comment-completion/qualification/readback.py \
+            --out-dir "$RUNNER_TEMP/readback"
+      - name: Publish observed verdicts to the job summary
+        if: ${{ always() }}
+        run: |
+          root="$RUNNER_TEMP/readback"
+          for file in "$root"/*/summary.md; do
+            if [ -f "$file" ]; then
+              printf '## %s\n\n' "$(basename "$(dirname "$file")")" >> "$GITHUB_STEP_SUMMARY"
+              cat "$file" >> "$GITHUB_STEP_SUMMARY"
+              printf '\n' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - name: Keep bounded JSON and Markdown readback receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: read-only-comment-readback-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/readback
+          if-no-files-found: error
+          retention-days: 7
