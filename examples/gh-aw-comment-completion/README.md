@@ -4,7 +4,7 @@ The supported producer is gh-aw 1.4.2 using create-only safe outputs for a new t
 
 ## Check my workflow
 
-From the extracted [release bundle](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/tag/gh-aw-comment-completion-v1.3.0), run:
+From the extracted [release bundle](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/tag/gh-aw-comment-completion-v1.3.1), run:
 
 ```sh
 python3 check_comment.py --run-url "$RUN_URL" --tool-call-id "$ORIGINAL_CALL" --policy fresh --output checks
@@ -130,7 +130,7 @@ The example marker can repeat on a rerun. Selection reads only the current attem
 From a new directory, clone the reference tag and vendor its verifier and example workflow into a separate local Git repository. Use the pinned gh-aw v1.4.2 compiler and an authenticated GitHub CLI reader. These commands compile and exercise the steps locally. They create no issue or pull request comment.
 
 ```sh
-git clone --depth 1 --branch gh-aw-comment-completion-v1.3.0 \
+git clone --depth 1 --branch gh-aw-comment-completion-v1.3.1 \
   https://github.com/independent-product-lab/tracevity-github-effect-demo.git reference
 git init consumer
 example=examples/gh-aw-comment-completion
@@ -144,7 +144,7 @@ python3 -m unittest discover -s "$example" -v
 python3 "$example/qualification/readback.py" --out-dir ../readback
 ```
 
-The [hosted read-only workflow](https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/6e99ac19a8352b9ebbac4f4ef81a4e96b23f240c/.github/workflows/comment-completion-readback.yml) exercises the same command. Its original-run report identifies whether the runner could read the historical Actions archives and exact GitHub comment. The remaining cases use controlled producer inputs with two existing public comments on the same PR, including reversed candidate order and incomplete or conflicting receipt histories. Only the selected positive cases permit a real comment GET. Each case saves its exit, endpoints, JSON verdict and Markdown summary. A runner with restricted access to the original archives preserves its acquisition failure separately.
+The [hosted read-only workflow](https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/gh-aw-comment-completion-v1.3.1/.github/workflows/comment-completion-readback.yml) exercises the same command. Its original-run report identifies whether the runner could read the historical Actions archives and exact GitHub comment. The remaining cases use controlled producer inputs with two existing public comments on the same PR, including reversed candidate order and incomplete or conflicting receipt histories. Only the selected positive cases permit a real comment GET. Each case saves its exit, endpoints, JSON verdict and Markdown summary. A runner with restricted access to the original archives preserves its acquisition failure separately.
 
 ### Map original artifacts to a run
 

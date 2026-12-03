@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from verify import scoped_message
 from validate_contract import decode, satisfies, validate
 
 HERE = Path(__file__).resolve().parent
@@ -21,7 +22,7 @@ DETAIL = "detail.md"
 NOTE = "note.md"
 REPORT_SCHEMA = decode((HERE / "completion-report.v1.schema.json").read_bytes())
 DECISION_SCHEMA = decode((HERE / "completion-decision.v1.schema.json").read_bytes())
-EXAMPLE_VERSION = "gh-aw-comment-completion-v1.3.0"
+EXAMPLE_VERSION = "gh-aw-comment-completion-v1.3.1"
 
 
 def digest(data):
@@ -270,7 +271,7 @@ def verified_archives(inv, report):
     )
 
 
-def note(result, report):
+def note(result, report, *, provider_as_of=None):
     if (
         result["decision_reason"]
         in ("REPORT_BINDING_INVALID", "VERIFIER_EXIT_MISMATCH")
@@ -295,18 +296,8 @@ def note(result, report):
             first = f"Using a saved snapshot, {receipts} link this request to comment {cid} on PR {expected['pr']}."
     else:
         first = report["allowed_claim"]
-    if (
-        report
-        and report["verdict"] == "ESTABLISHED"
-        and result["decision_reason"]
-        not in ("REPORT_BINDING_INVALID", "VERIFIER_EXIT_MISMATCH")
-    ):
-        claim = report["allowed_claim"]
-        if claim.startswith("Across ") or claim.startswith("Through attempt "):
-            prefix = claim.partition(", ")[0]
-        else:
-            prefix = f"Through attempt {report['expected']['last_attempt']} in the supplied evidence (later attempts were not checked)"
-        first = prefix + ", " + first[:1].lower() + first[1:]
+    trusted = result["decision_reason"] not in ("REPORT_BINDING_INVALID", "VERIFIER_EXIT_MISMATCH")
+    first = scoped_message(first, report if trusted else None, provider_as_of=provider_as_of)
     lines = [
         first,
         "",
@@ -373,7 +364,7 @@ def note(result, report):
     return "\n".join(lines) + "\n"
 
 
-def persist_result(directory, inv, raw, policy):
+def persist_result(directory, inv, raw, policy, *, provider_as_of=None):
     result = decision_for(inv, raw, policy)
     validate(result, DECISION_SCHEMA)
     write(directory / DECISION, result)
@@ -381,7 +372,7 @@ def persist_result(directory, inv, raw, policy):
         report = decode(raw) if raw else None
     except (ValueError, RecursionError, UnicodeError):
         report = None
-    message = note(result, report)
+    message = note(result, report, provider_as_of=provider_as_of)
     (directory / NOTE).write_text(message, encoding="utf-8")
     return result
 

@@ -52,12 +52,23 @@ class OfficialCommandTests(unittest.TestCase):
             (result["checklist_exit"], code, result["state"]),
         )
         self.assertEqual(receipt["invocation_id"], result["invocation_id"])
-        return (
-            result,
-            read(d / "completion-report.v1.json"),
-            read(d / "acquisition.v1.json"),
-            (folder / "note.txt").read_text(),
-        )
+        report = read(d / "completion-report.v1.json")
+        audit = read(d / "acquisition.v1.json")
+        note = (folder / "note.txt").read_text()
+        self.assertEqual(note.splitlines()[0], (d / "note.md").read_text().splitlines()[0])
+        horizon = report["expected"].get("last_attempt")
+        if (code == 70 or horizon is None or report["verdict"] in ("INVALID_INPUT", "INTERNAL_ERROR")
+                or "ATTEMPT_HORIZON_CHANGED" in report["reasons"]):
+            prefix = "With attempt scope unverified, "
+        elif audit.get("provider_as_of"):
+            count = "the one attempt" if horizon == 1 else f"all {horizon} attempts"
+            prefix = f"Across {count} GitHub reported as of {audit['provider_as_of']}, "
+        elif report["verdict"] == "ESTABLISHED":
+            prefix = f"Through attempt {horizon} in the supplied evidence (later attempts were not checked), "
+        else:
+            prefix = f"For supplied evidence declared through attempt {horizon}, "
+        self.assertTrue(note.startswith(prefix), note)
+        return result, report, audit, note
 
     def original(self, name):
         root = self.root / name
@@ -263,7 +274,7 @@ path=sys.argv[-1];log=r/'seen';seen=log.read_text().splitlines() if log.exists()
 with log.open('a') as f:f.write(path+'\\n')
 assert '--method' in sys.argv and sys.argv[sys.argv.index('--method')+1]=='GET'
 raw=(r/hashlib.sha256(path.encode()).hexdigest()).read_bytes()
-if os.getenv('QUALIFICATION_DRIFT') and path==os.environ['QUALIFICATION_RUN'] and any('/issues/comments/' in k for k in seen):
+if path==os.environ['QUALIFICATION_RUN'] and ((os.getenv('QUALIFICATION_DRIFT') and any('/issues/comments/' in k for k in seen)) or (os.getenv('QUALIFICATION_QUEUE_DRIFT') and seen.count(path) >= 2)):
  x=json.loads(raw);x['run_attempt']=2;raw=json.dumps(x).encode()
 sys.stdout.buffer.write(raw)
 """)
@@ -321,6 +332,32 @@ sys.stdout.buffer.write(raw)
             self.assertEqual((route / "seen").read_text().splitlines()[-1], base)
             if drift:
                 self.assertEqual(report["reasons"], ["ATTEMPT_HORIZON_CHANGED"])
+        jobs_path = base + "/attempts/1/jobs?per_page=100&page=1"
+        queue_jobs = fx.api(jobs_path)
+        for job in queue_jobs["jobs"]:
+            if job["name"] == "safe_outputs":
+                job.update(status="in_progress", conclusion=None, steps=[])
+        put(jobs_path, queue_jobs)
+        artifacts_path = base + "/artifacts?per_page=100&page=1"
+        queue_artifacts = fx.api(artifacts_path)
+        queue_artifacts["artifacts"] = [row for row in queue_artifacts["artifacts"] if row["name"] == "agent"]
+        queue_artifacts["total_count"] = len(queue_artifacts["artifacts"])
+        put(artifacts_path, queue_artifacts)
+        for drift in (False, True):
+            (route / "seen").unlink(missing_ok=True)
+            env = dict(cfg)
+            if drift:
+                env["QUALIFICATION_QUEUE_DRIFT"] = "1"
+            r, report, audit, note = self.call(
+                "--run-url", f"https://github.com/{REPO}/actions/runs/{RUN}",
+                "--tool-call-id", call_id, "--pr", PR, "--reviewed-lock", lock,
+                "--producer-origin", "provider", env=env,
+            )
+            self.assertEqual((r["checklist_exit"], audit["destination_gets"]), (3, []))
+            self.assertEqual(report["reasons"], ["ATTEMPT_HORIZON_CHANGED" if drift else "QUEUED_ACKNOWLEDGED"])
+            self.assertEqual(bool(audit.get("provider_as_of")), not drift)
+            self.assertEqual(note.startswith("Across the one attempt GitHub reported as of "), not drift)
+
 
 
 if __name__ == "__main__":

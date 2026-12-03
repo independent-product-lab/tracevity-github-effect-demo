@@ -5,12 +5,12 @@
 Download the **release asset** and its checksum with Python 3.11 or newer available. The release ZIP contains the runnable command, native fixtures, generated reports and licenses.
 
 ```sh
-release=https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/gh-aw-comment-completion-v1.3.0
-curl -fsSLO "$release/tracevity-comment-completion-v1.3.0.zip" &&
+release=https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/gh-aw-comment-completion-v1.3.1
+curl -fsSLO "$release/tracevity-comment-completion-v1.3.1.zip" &&
 curl -fsSLO "$release/SHA256SUMS" &&
 shasum -a 256 -c SHA256SUMS &&
-python3 -m zipfile -e tracevity-comment-completion-v1.3.0.zip . &&
-cd tracevity-comment-completion-v1.3.0
+python3 -m zipfile -e tracevity-comment-completion-v1.3.1.zip . &&
+cd tracevity-comment-completion-v1.3.1
 ```
 
 For your own run, use the original call ID assigned by the task. The command reads a supported GitHub Actions run with an authenticated GitHub CLI. If the task supplied a marker, replace `--tool-call-id "$ORIGINAL_CALL"` with `--marker "$ASSIGNED_MARKER"`.
