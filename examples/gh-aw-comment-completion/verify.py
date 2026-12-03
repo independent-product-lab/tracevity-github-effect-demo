@@ -1274,15 +1274,49 @@ def fail_report(report, decision):
     return report
 
 
-def summary(report):
+UNKNOWN_ATTEMPT_SCOPE = "With attempt scope unverified"
+
+
+def scoped_message(message, report=None, *, provider_as_of=None):
+    """Describe the bounds of this evidence before making any claim about an effect."""
+    horizon = (report or {}).get("expected", {}).get("last_attempt")
+    unresolved = (
+        report is None
+        or not positive(horizon)
+        or "ATTEMPT_HORIZON_CHANGED" in report["reasons"]
+        or report["verdict"] in ("INVALID_INPUT", "INTERNAL_ERROR")
+    )
+    if unresolved:
+        prefix = UNKNOWN_ATTEMPT_SCOPE
+    elif provider_as_of:
+        count = "the one attempt" if horizon == 1 else f"all {horizon} attempts"
+        prefix = f"Across {count} GitHub reported as of {provider_as_of}"
+    elif report["verdict"] == "ESTABLISHED":
+        prefix = f"Through attempt {horizon} in the supplied evidence (later attempts were not checked)"
+    else:
+        prefix = f"For supplied evidence declared through attempt {horizon}"
+    if message.startswith(("Through attempt ", "Across ", "For supplied evidence declared through attempt ")):
+        message = message.partition(", ")[2]
+    if message.startswith("Cannot confirm."):
+        message = "the selected effect cannot be confirmed." + message[len("Cannot confirm."):]
+    return prefix + ", " + message[:1].lower() + message[1:]
+
+
+def summary(report, *, provider_as_of=None):
     coverage = report["coverage"]
 
     def numbers(values):
         return ", ".join(map(str, values)) or "none"
 
+    claim = report["allowed_claim"]
+    if claim.startswith(("Through attempt ", "Across ")):
+        finding = [claim]
+    else:
+        finding = [scoped_message(f"The verifier returned {report['verdict']}.", report,
+                                  provider_as_of=provider_as_of), claim]
     lines = [
         "### Request-to-record linkage",
-        report["allowed_claim"],
+        *finding,
         f"Verdict: {report['verdict']} (exit {report['exit_code']}).",
         "Reasons: " + ", ".join(report["reasons"]) + ".",
         "Attempts inspected: " + numbers(coverage["attempts_inspected"]) + ".",
@@ -1384,7 +1418,7 @@ def main(argv=None, *, github_reader=None, attempt_handoffs=None):
     )
 
 
-def write_report(report, out=None, summary_path=None):
+def write_report(report, out=None, summary_path=None, *, provider_as_of=None):
     payload = json.dumps(report, indent=2, sort_keys=True) + "\n"
     try:
         if out:
@@ -1392,7 +1426,7 @@ def write_report(report, out=None, summary_path=None):
         else:
             sys.stdout.write(payload)
         if summary_path:
-            summary_path.write_text(summary(report), encoding="utf-8")
+            summary_path.write_text(summary(report, provider_as_of=provider_as_of), encoding="utf-8")
     except OSError:
         print("Cannot confirm. Failed to write completion report or summary.", file=sys.stderr)
         return EXITS["INTERNAL_ERROR"]

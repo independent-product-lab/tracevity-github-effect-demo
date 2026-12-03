@@ -60,12 +60,8 @@ def verify_input(spec, directory, binding):
             )
             if online and report["verdict"] in ("ESTABLISHED", "PENDING"):
                 recheck()
-            if online and report["verdict"] == "ESTABLISHED":
-                n = expect["last_attempt"]
-                count = "the one attempt" if n == 1 else f"all {n} attempts"
-                claim = report["allowed_claim"].partition(", ")[2]
-                report["allowed_claim"] = (
-                    f"Across {count} GitHub reported as of {audit['provider_as_of']}, {claim}"
+                report["allowed_claim"] = verify.scoped_message(
+                    report["allowed_claim"], report, provider_as_of=audit["provider_as_of"]
                 )
     except verify.Decision as error:
         # A changed or unreadable final horizon cannot leave an established linkage or a green exit.
@@ -110,7 +106,8 @@ def verify_input(spec, directory, binding):
     audit["observed_at"] = verify.utc()
     decision.write(directory / ACQUISITION, audit)
     return verify.write_report(
-        report, directory / decision.REPORT, directory / decision.DETAIL
+        report, directory / decision.REPORT, directory / decision.DETAIL,
+        provider_as_of=audit.get("provider_as_of"),
     )
 
 
@@ -177,7 +174,7 @@ def policy(spec_path, directory):
         finished_at=decision.now(),
     )
     decision.write(directory / decision.INVOCATION, inv)
-    result = decision.persist_result(directory, inv, raw, policy)
+    result = decision.persist_result(directory, inv, raw, policy, provider_as_of=audit.get("provider_as_of"))
     if audit.get("archive_observations"):
         with (directory / decision.NOTE).open("a", encoding="utf-8") as f:
             for obs in audit["archive_observations"]:

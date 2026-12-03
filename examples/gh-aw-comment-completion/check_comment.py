@@ -128,10 +128,10 @@ def main(argv=None):
     note = (
         (evidence / "note.md").read_text()
         if (evidence / "note.md").is_file() and receipt["invocation_id"]
-        else "Cannot confirm. No decision from this invocation authorized this checklist.\n"
+        else decision.scoped_message("No decision from this invocation authorized this checklist.") + "\n"
     )
     if receipt["state"] == "OPEN" and record.get("advance_allowed"):
-        note = "Cannot confirm. The separate checklist process kept the item open. Investigate the decision binding.\n"
+        note = decision.scoped_message("The separate checklist process kept the item open. Investigate the decision binding.") + "\n"
     public_note = "\n".join(
         line for line in note.splitlines() if not line.startswith("[Full report]")
     ).strip()
@@ -178,7 +178,7 @@ if __name__ == "__main__":
         sys.exit(main())
     except (OSError, ValueError, KeyError, RuntimeError):
         print(
-            "Cannot confirm. The checklist could not be witnessed. Check the new invocation directory and writable output root.",
+            decision.scoped_message("The checklist could not be witnessed. Check the new invocation directory and writable output root."),
             file=sys.stderr,
         )
         sys.exit(70)

@@ -11,7 +11,7 @@ def read(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("saved", "wrong", "archived", "out"):
+    for name in ("saved", "wrong", "terminal", "fault", "archived", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     args = parser.parse_args()
 
@@ -38,6 +38,12 @@ def main():
 
     positive, saved = row(args.saved)
     other, wrong = row(args.wrong)
+    terminal = (args.terminal / "note.txt").read_text()
+    fault_report, fault = row(args.fault)
+    fault_first = (args.fault / "note.txt").read_text().splitlines()[0]
+    assert "safe-outputs-items/safe-output-items.jsonl" in terminal
+    assert fault_report["exit_code"] == 0 and fault["verifier_exit"] == fault["consumer_exit"] == fault["checklist_exit"] == 70
+    assert fault["state"] == "OPEN" and fault_first.startswith("With attempt scope unverified, ")
     archive = read(args.archived)
     expectation = positive["expected"]
     (cid,) = positive["candidates"]["comment_ids"]
@@ -96,6 +102,10 @@ def main():
             "saved_decision": "saved/completion-decision.v1.json",
             "wrong_report": "wrong/completion-report.v1.json",
             "wrong_decision": "wrong/completion-decision.v1.json",
+            "terminal_missing_note": "terminal-missing/note.txt",
+            "fault_note": "hard-fault/note.txt",
+            "fault_decision": "hard-fault/completion-decision.v1.json",
+            "fault_artifact_status": "hard-fault/artifact-status.json",
             "archived_report": "https://tracevity.com/downloads/comment-completion/v1.2.0/reports/fresh/completion-report.v1.json",
             "archived_decision": "https://tracevity.com/downloads/comment-completion/v1.2.0/reports/fresh/completion-decision.v1.json",
         }.items()
@@ -104,7 +114,7 @@ def main():
         "schema_version": "tracevity-comment-reader.v1",
         "as_of": observation["observed_at"],
         "source": {
-            "example": "gh-aw-comment-completion-v1.3.0",
+            "example": "gh-aw-comment-completion-v1.3.1",
             "archived_example": "gh-aw-comment-completion-v1.2.0",
             "archived_destination_sha256": observation["sha256"],
             "github_api": observation["endpoint"],
@@ -114,6 +124,8 @@ def main():
         "chain": chain,
         "saved": saved,
         "wrong": wrong,
+        "fault": {**fault, "first_sentence": fault_first, "written_report_exit": fault_report["exit_code"]},
+        "terminal_missing_first_sentence": terminal.splitlines()[0],
         "limits": limits,
         "artifacts": artifacts,
     }
@@ -136,7 +148,7 @@ def main():
         return (
             path
             if path.startswith("https://")
-            else "https://tracevity.com/downloads/comment-completion/v1.3.0/" + path
+            else "https://tracevity.com/downloads/comment-completion/v1.3.1/" + path
         )
 
     (args.out / "evidence.txt").write_text(

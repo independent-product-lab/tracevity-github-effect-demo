@@ -6,12 +6,12 @@ from pathlib import Path
 import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-TAG = "gh-aw-comment-completion-v1.3.0"
-NAME = "tracevity-comment-completion-v1.3.0"
+TAG = "gh-aw-comment-completion-v1.3.1"
+NAME = "tracevity-comment-completion-v1.3.1"
 SOURCE = "examples/gh-aw-comment-completion/"
 REPO = Path(__file__).resolve().parents[1]
 CASES = ("saved", "saved-current", "wrong", "fresh", "pending", "terminal-missing",
-         "distinct-writes", "ambiguous", "unavailable")
+         "distinct-writes", "ambiguous", "unavailable", "hard-fault")
 FILES = ("completion-report.v1.json", "completion-decision.v1.json", "invocation.v1.json",
          "detail.md", "note.txt", "checklist-action.json", "release-checklist.json")
 
@@ -50,11 +50,31 @@ def main():
         raw = (folder / "completion-report.v1.json").read_bytes()
         if decision["report_sha256"] != digest(raw) or decision["evaluator_revision"]["sha256"] != digest(files["verify.py"]):
             raise ValueError(f"{case}: report or evaluator differs from decision")
-        for name in FILES:
+        members = FILES
+        if case == "hard-fault":
+            action = json.loads((folder / "checklist-action.json").read_bytes())
+            status = json.loads((folder / "artifact-status.json").read_bytes())
+            if not (
+                json.loads(raw)["exit_code"] == 0
+                and decision["verifier_exit"] == decision["consumer_exit"] == action["exit"] == 70
+                and action["state"] == "OPEN"
+                and status["unavailable"] == ["detail.md"]
+                and status["invocation_id"] == action["invocation_id"] == decision["invocation_id"]
+                and not (folder / "detail.md").exists()
+            ):
+                raise ValueError("Fault sample must preserve the real processing exits and absent detail output")
+            members = tuple(name for name in FILES if name != "detail.md") + ("artifact-status.json",)
+        for name in members:
             files[f"reports/{case}/{name}"] = (folder / name).read_bytes()
+        note = files[f"reports/{case}/note.txt"].decode()
+        if not note.startswith(("Through attempt ", "For supplied evidence declared through attempt ",
+                                "Across ", "With attempt scope unverified, ")):
+            raise ValueError(f"{case}: note lacks a first-sentence attempt scope")
         # Keep the producer's artifact name fetchable as well as its plain-text reader link.
         files[f"reports/{case}/note.md"] = files[f"reports/{case}/note.txt"]
         for name in decision["artifacts"].values():
+            if case == "hard-fault" and name == "detail.md":
+                continue
             if f"reports/{case}/{name}" not in files:
                 raise ValueError(f"{case}: missing decision artifact {name}")
     template_key = "consumer/external-check-existing-comment.yml.in"
@@ -77,7 +97,7 @@ def main():
         "gh_aw_compiler": "1.4.2", "profile": "gh-aw-1.4.2-add-comment",
         "python": "3.11+", "standalone_verifier_sha256": digest(files["verify.py"]),
         "report_schema": "completion-report.v1", "decision_schema": "completion-decision.v1",
-        "cli_package": "0.5.13", "standalone_requires_cli_package": False, "inspector_gate_engine": "0.5.10",
+        "cli_package": "0.5.14", "standalone_requires_cli_package": False, "inspector_gate_engine": "0.5.10",
         "original_fixture_revision": "6eda9e443362ad200f50163c03806eb648128360",
         "licenses": ["LICENSE", "LICENSE.gh-aw", "LICENSE.gh-aw-firewall"],
         "files": {name: digest(content) for name, content in sorted(files.items())},
