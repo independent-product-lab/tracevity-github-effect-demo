@@ -4,6 +4,8 @@ Through attempt 1 in the supplied evidence, the selected request links to GitHub
 
 Original safeoutputs-add_comment call toolu_01YFchigJYZMB1qWT3BUf3JR acknowledged output_id so_w9g4tk0QRomG. The execution receipt names comment 7328836108. The item receipt names the same record on PR #12481.
 
+The sanitized original request asks to post this text: “Synthetic result for the offline fixture.”
+
 Result comment: https://github.com/github/gh-aw-firewall/pull/12481#issuecomment-7328836108
 
 The saved result yields ESTABLISHED and ADVANCED with verifier, policy and checklist exits 0/0/0.
@@ -20,6 +22,8 @@ The full destination body was not compared with an independently expected body. 
 
 The archived GET establishes visibility at its timestamp. Current visibility and later attempts require a new read.
 
-To check current visibility with a read-only client, GET https://api.github.com/repos/github/gh-aw-firewall/issues/comments/7328836108, or run gh api --method GET repos/github/gh-aw-firewall/issues/comments/7328836108. In a GitHub connector request that exact issue-comment ID in github/gh-aw-firewall. Record the returned PR, permalink and observation time.
+To check current visibility with a read-only client, use this endpoint:
+https://api.github.com/repos/github/gh-aw-firewall/issues/comments/7328836108
+With GitHub CLI, run gh api --method GET repos/github/gh-aw-firewall/issues/comments/7328836108. In a GitHub connector request that exact issue-comment ID in github/gh-aw-firewall. Record the returned PR, permalink and observation time.
 
 [saved report](https://tracevity.com/downloads/comment-completion/v1.3.0/reports/saved/completion-report.v1.json) · [saved decision](https://tracevity.com/downloads/comment-completion/v1.3.0/reports/saved/completion-decision.v1.json) · [wrong report](https://tracevity.com/downloads/comment-completion/v1.3.0/reports/wrong/completion-report.v1.json) · [wrong decision](https://tracevity.com/downloads/comment-completion/v1.3.0/reports/wrong/completion-decision.v1.json) · [archived report](https://tracevity.com/downloads/comment-completion/v1.2.0/reports/fresh/completion-report.v1.json) · [archived decision](https://tracevity.com/downloads/comment-completion/v1.2.0/reports/fresh/completion-decision.v1.json)

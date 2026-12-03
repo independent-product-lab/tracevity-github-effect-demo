@@ -55,12 +55,23 @@ def main():
     repo = expectation["repository"]
     pr = expectation["pr"]
     base = f"https://github.com/{repo}/pull/{pr}#issuecomment-"
+    fixture = Path(__file__).resolve().parents[1] / "examples/gh-aw-comment-completion/fixtures/agent-session.jsonl"
+    records = [json.loads(line) for line in fixture.read_text().splitlines()]
+    (original,) = [
+        event["data"]
+        for event in records
+        if event["type"] == "tool.execution_start"
+        and event["data"].get("toolName") == "safeoutputs-add_comment"
+        and event["data"].get("toolCallId") == positive["request"]["tool_call_id"]
+    ]
+    assert str(original["arguments"]["item_number"]) == str(pr)
     task = {
         "repository": repo,
         "pr": pr,
         "run_id": expectation["run_id"],
         "workflow": expectation["workflow"],
         "last_attempt": expectation["last_attempt"],
+        "projected_request_body": original["arguments"]["body"],
         "tool_call_id": positive["request"]["tool_call_id"],
         "operation": "create",
         "object": "github.issue_comment",
@@ -109,13 +120,14 @@ def main():
     lines = [
         f"Through attempt {task['last_attempt']} in the supplied evidence, the selected request links to GitHub comment {cid} on {repo} PR #{pr}.",
         f"Original safeoutputs-add_comment call {task['tool_call_id']} acknowledged output_id {chain['acknowledgement_output_id']}. The execution receipt names comment {cid}. The item receipt names the same record on PR #{pr}.",
+        f"The sanitized original request asks to post this text: “{task['projected_request_body']}”",
         f"Result comment: {chain['permalink']}",
         f"The saved result yields {saved['verdict']} and {saved['state']} with verifier, policy and checklist exits {saved['verifier_exit']}/{saved['consumer_exit']}/{saved['checklist_exit']}.",
         f"Substituting the real status comment {wrong_id} on that PR yields {wrong['reason']}. The item stays {wrong['state']} with exits {wrong['verifier_exit']}/{wrong['consumer_exit']}/{wrong['checklist_exit']}.",
         f"Other comment: {chain['other_permalink']}",
         f"GitHub returned the result comment on {obj['as_of']}.",
         *limits,
-        f"To check current visibility with a read-only client, GET {observation['endpoint']}, or run gh api --method GET repos/{repo}/issues/comments/{cid}. In a GitHub connector request that exact issue-comment ID in {repo}. Record the returned PR, permalink and observation time.",
+        f"To check current visibility with a read-only client, use this endpoint:\n{observation['endpoint']}\nWith GitHub CLI, run gh api --method GET repos/{repo}/issues/comments/{cid}. In a GitHub connector request that exact issue-comment ID in {repo}. Record the returned PR, permalink and observation time.",
     ]
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "evidence.json").write_text(json.dumps(obj, indent=2) + "\n")

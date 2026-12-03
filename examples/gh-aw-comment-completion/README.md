@@ -130,7 +130,7 @@ The example marker can repeat on a rerun. Selection reads only the current attem
 From a new directory, clone the reference tag and vendor its verifier and example workflow into a separate local Git repository. Use the pinned gh-aw v1.4.2 compiler and an authenticated GitHub CLI reader. These commands compile and exercise the steps locally. They create no issue or pull request comment.
 
 ```sh
-git clone --depth 1 --branch gh-aw-comment-completion-v1.2.0 \
+git clone --depth 1 --branch gh-aw-comment-completion-v1.3.0 \
   https://github.com/independent-product-lab/tracevity-github-effect-demo.git reference
 git init consumer
 example=examples/gh-aw-comment-completion
