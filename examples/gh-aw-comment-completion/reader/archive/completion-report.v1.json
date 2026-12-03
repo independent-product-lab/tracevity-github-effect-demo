@@ -1,0 +1,113 @@
+{
+  "allowed_claim": "Comment 7328836108 was present on PR 12481 when checked at 2026-12-02T15:58:59Z. The execution and item receipts connect it to this request.",
+  "candidates": {
+    "comment_ids": [
+      7328836108
+    ],
+    "destination_ids": [
+      7328836108
+    ],
+    "output_ids": [
+      "so_w9g4tk0QRomG"
+    ]
+  },
+  "checked": [
+    "declared_producer_scope",
+    "original_request_and_queue_ack",
+    "execution_to_item_within_inspected_attempts",
+    "destination_identity_and_target",
+    "fresh_destination",
+    "request_to_record"
+  ],
+  "coverage": {
+    "attempts_inspected": [
+      1
+    ],
+    "input_gaps": [],
+    "last_attempt": 1,
+    "missing_attempts": [],
+    "run_id": "46764076028",
+    "safe_outputs_states": {
+      "1": "success"
+    },
+    "workflow": ".github/workflows/smoke-otel-tracing.lock.yml"
+  },
+  "cross_checks": [
+    {
+      "attempt": 1,
+      "first_success_explained": true,
+      "job_comment_id": 7328836108
+    }
+  ],
+  "exit_code": 0,
+  "expected": {
+    "claim_scope": "fresh_destination",
+    "last_attempt": 1,
+    "object": "github.issue_comment",
+    "operation": "create",
+    "pr": 12481,
+    "repository": "github/gh-aw-firewall",
+    "run_id": "46764076028",
+    "tool_call_id": "toolu_01YFchigJYZMB1qWT3BUf3JR",
+    "workflow": ".github/workflows/smoke-otel-tracing.lock.yml"
+  },
+  "next_evidence": [],
+  "profile": "gh-aw-1.4.2-add-comment",
+  "provenance": {
+    "bundle": {
+      "kind": "USER_PROVIDED",
+      "sha256": "c2befa772e3491a09b2dc3edaf27343147600f8ca4ce2d16208d815a8a1a3cd5"
+    },
+    "destination": {
+      "endpoint": "https://api.github.com/repos/github/gh-aw-firewall/issues/comments/7328836108",
+      "http_status": 200,
+      "kind": "PROVIDER_ACQUIRED",
+      "observed_at": "2026-12-02T15:58:59Z",
+      "sha256": "d1957ead6f479445a53b3d5661e2e2e127e67c9d4666e60f1edf90900e313c11"
+    },
+    "expectation": {
+      "kind": "USER_PROVIDED",
+      "sha256": "34e019262683b74b9b21927619b14ed8bace3caf0b4255576ee88c51134ab39c"
+    },
+    "workflow_inputs": [
+      {
+        "attempt": 1,
+        "kind": "USER_PROVIDED",
+        "role": "session",
+        "sha256": "8c0e72a3091a8ec9a0f5d12871ccb3ef0d3f368df2a1799fdd530279bc2530fc",
+        "source": "agent"
+      },
+      {
+        "attempt": 1,
+        "kind": "USER_PROVIDED",
+        "role": "executions",
+        "sha256": "da779b5a5d1018ab84ba1281533dee5061dad5e1a30931835d09a310ce957350",
+        "source": "safe-outputs-items"
+      },
+      {
+        "attempt": 1,
+        "kind": "USER_PROVIDED",
+        "role": "items",
+        "sha256": "42d7762bc1f49143e9bc85844987ca0d0ad1f334ba5c9c0c83ed36c61378aaca",
+        "source": "safe-outputs-items"
+      }
+    ]
+  },
+  "reasons": [
+    "EXACT_REQUEST_TO_RECORD"
+  ],
+  "request": {
+    "output_id": "so_w9g4tk0QRomG",
+    "tool_call_id": "toolu_01YFchigJYZMB1qWT3BUf3JR"
+  },
+  "request_to_record": "ESTABLISHED",
+  "schema_version": "1",
+  "trace_linkage": "NOT_EVALUATED",
+  "unchecked": [
+    "receipt_authenticity",
+    "unlogged_writes",
+    "semantic_content_quality",
+    "exact_content"
+  ],
+  "verdict": "ESTABLISHED"
+}

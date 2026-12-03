@@ -72,11 +72,12 @@ def select(spec, fallback, paths, pr, audit):
         verify.invalid(
             "Use one independent original call ID, preassigned marker or predeclared request-body digest."
         )
-    if not chosen:
+    if not chosen or spec.get("list_requests"):
         audit["eligible_originals"] = inventory(paths, pr)
         verify.missing(
             "ORIGINAL_SELECTOR_REQUIRED",
-            "The run identifies no particular promised request.",
+            ("Original request discovery leaves the checklist open." if spec.get("list_requests")
+             else "The run identifies no particular promised request."),
             "Select a listed original tool-call ID from the independent task, or obtain the producer's preassigned selector.",
         )
     if "marker" in chosen:
@@ -469,7 +470,8 @@ def online(spec, scratch, audit):
     edges = {}
     audit["archive_observations"] = []
     preselect = (
-        not pr
+        spec.get("list_requests")
+        or not pr
         or bool(spec.get("marker"))
         or (needs_assignment and not (handoff and handoff.get("original_tool_call_id")))
     )

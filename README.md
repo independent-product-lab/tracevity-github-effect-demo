@@ -1,23 +1,25 @@
 # Did this agent post the GitHub comment it promised?
 
-[Check my workflow](https://tracevity.com/verify-comment/#workflow) · [Run the offline example](https://tracevity.com/verify-comment/#offline) · [Read the evidence](examples/gh-aw-comment-completion/reader/README.md)
+[Check my workflow](https://tracevity.com/verify-comment/#workflow) · [Run the offline example](https://tracevity.com/verify-comment/#offline) · [Read the evidence on Tracevity](https://tracevity.com/verify-comment/#reports) · [Pinned GitHub reader](https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/8acebd8acbda5ce1dddb72d3a9c0db079b6b1b3c/examples/gh-aw-comment-completion/reader/README.md) · [Raw evidence text](https://raw.githubusercontent.com/independent-product-lab/tracevity-github-effect-demo/8acebd8acbda5ce1dddb72d3a9c0db079b6b1b3c/examples/gh-aw-comment-completion/reader/evidence.txt)
 
 Download the **release asset** and its checksum with Python 3.11 or newer available. The release ZIP contains the runnable command, native fixtures, generated reports and licenses.
 
 ```sh
-release=https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/gh-aw-comment-completion-v1.3.1
-curl -fsSLO "$release/tracevity-comment-completion-v1.3.1.zip" &&
+release=https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/gh-aw-comment-completion-v1.3.2
+curl -fsSLO "$release/tracevity-comment-completion-v1.3.2.zip" &&
 curl -fsSLO "$release/SHA256SUMS" &&
 shasum -a 256 -c SHA256SUMS &&
-python3 -m zipfile -e tracevity-comment-completion-v1.3.1.zip . &&
-cd tracevity-comment-completion-v1.3.1
+python3 -m zipfile -e tracevity-comment-completion-v1.3.2.zip . &&
+cd tracevity-comment-completion-v1.3.2
 ```
 
-For your own run, use the original call ID assigned by the task. The command reads a supported GitHub Actions run with an authenticated GitHub CLI. If the task supplied a marker, replace `--tool-call-id "$ORIGINAL_CALL"` with `--marker "$ASSIGNED_MARKER"`.
+For your own run, use the original call ID assigned by the task. The command reads a supported GitHub Actions run with an authenticated GitHub CLI. If the task supplied a marker, replace `--tool-call-id "$ORIGINAL_CALL_ID"` with `--marker "$ASSIGNED_MARKER"`.
 
 ```sh
-python3 check_comment.py --run-url "$RUN_URL" --tool-call-id "$ORIGINAL_CALL" --policy fresh --output checks
+python3 check_comment.py --run-url "${RUN_URL:?Set RUN_URL to your GitHub Actions run URL}" --tool-call-id "${ORIGINAL_CALL_ID:?Set ORIGINAL_CALL_ID from your independent task assignment}" --policy fresh --output checks
 ```
+
+To see eligible original requests from the extracted bundle, set `RUN_URL` to your run and use `python3 check_comment.py --run-url "${RUN_URL:?Set RUN_URL}" --list-requests --output checks`. Discovery keeps the checklist open with exit 3 and zero destination reads when originals are available.
 
 For a fully offline check, use the original evidence folder and a saved GitHub comment. This packaged example selects the result on `github/gh-aw-firewall` PR #12481.
 

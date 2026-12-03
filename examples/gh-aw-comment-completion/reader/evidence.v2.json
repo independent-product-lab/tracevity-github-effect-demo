@@ -1,0 +1,283 @@
+{
+  "schema_version": "tracevity-comment-reader.v2",
+  "as_of": "2026-12-02T15:58:59Z",
+  "source": {
+    "example": "gh-aw-comment-completion-v1.3.2",
+    "archived_example": "gh-aw-comment-completion-v1.2.0",
+    "archived_destination_sha256": "d1957ead6f479445a53b3d5661e2e2e127e67c9d4666e60f1edf90900e313c11",
+    "github_api": "https://api.github.com/repos/github/gh-aw-firewall/issues/comments/7328836108",
+    "producer": "gh-aw 1.4.2"
+  },
+  "task": {
+    "repository": "github/gh-aw-firewall",
+    "pr": 12481,
+    "run_id": "46764076028",
+    "workflow": ".github/workflows/smoke-otel-tracing.lock.yml",
+    "last_attempt": 1,
+    "projected_request_body": "Synthetic result for the offline fixture.",
+    "tool_call_id": "toolu_01YFchigJYZMB1qWT3BUf3JR",
+    "operation": "create",
+    "object": "github.issue_comment"
+  },
+  "chain": {
+    "acknowledgement_output_id": "so_w9g4tk0QRomG",
+    "execution_comment_id": 7328836108,
+    "item_comment_id": 7328836108,
+    "permalink": "https://github.com/github/gh-aw-firewall/pull/12481#issuecomment-7328836108",
+    "other_comment_id": 7328433959,
+    "other_permalink": "https://github.com/github/gh-aw-firewall/pull/12481#issuecomment-7328433959"
+  },
+  "saved": {
+    "verdict": "ESTABLISHED",
+    "reason": "EXACT_REQUEST_TO_RECORD",
+    "verifier_exit": 0,
+    "consumer_exit": 0,
+    "checklist_exit": 0,
+    "state": "ADVANCED",
+    "action": "ADVANCE"
+  },
+  "wrong": {
+    "verdict": "CONTRADICTORY",
+    "reason": "WRONG_COMMENT",
+    "verifier_exit": 2,
+    "consumer_exit": 2,
+    "checklist_exit": 2,
+    "state": "OPEN",
+    "action": "INVESTIGATE"
+  },
+  "fault": {
+    "verdict": "ESTABLISHED",
+    "reason": "EXACT_REQUEST_TO_RECORD",
+    "verifier_exit": 70,
+    "consumer_exit": 70,
+    "checklist_exit": 70,
+    "state": "OPEN",
+    "action": "INVESTIGATE",
+    "first_sentence": "With attempt scope unverified, the verifier evidence could not authorize this checklist item.",
+    "written_report_exit": 0
+  },
+  "terminal_missing_first_sentence": "For supplied evidence declared through attempt 1, the selected effect cannot be confirmed. One or more required attempt records are missing or inconclusive.",
+  "limits": [
+    "The producer session and receipt projections are sanitized. Their hashes apply to the supplied fixture bytes.",
+    "The full destination body was not compared with an independently expected body. The comment's substantive claims were not evaluated.",
+    "The archived GET establishes visibility at its timestamp. Current visibility and later attempts require a new read."
+  ],
+  "artifacts": {
+    "saved_report": {
+      "label": "Saved completion report",
+      "group": "Saved result",
+      "public_url": "https://tracevity.com/downloads/comment-completion/v1.3.2/reports/saved/completion-report.v1.json",
+      "bundle_path": "reports/saved/completion-report.v1.json",
+      "media_type": "application/json",
+      "sha256": "ccace927920c8b28135cd027505d5c0e00ee267725ad8fb62903acef91c093cc"
+    },
+    "saved_decision": {
+      "label": "Historical policy decision",
+      "group": "Saved result",
+      "public_url": "https://tracevity.com/downloads/comment-completion/v1.3.2/reports/saved/completion-decision.v1.json",
+      "bundle_path": "reports/saved/completion-decision.v1.json",
+      "media_type": "application/json",
+      "sha256": "2fd5ac0667e46ce819f80926989fe1862cfb36f3b7cb3e286da6ffac86450d37"
+    },
+    "wrong_report": {
+      "label": "Different comment report",
+      "group": "Wrong comment",
+      "public_url": "https://tracevity.com/downloads/comment-completion/v1.3.2/reports/wrong/completion-report.v1.json",
+      "bundle_path": "reports/wrong/completion-report.v1.json",
+      "media_type": "application/json",
+      "sha256": "57f294dcfcf9a736f68dcae2e22ce6622df0849da85687aa390faf1063bcffb3"
+    },
+    "wrong_decision": {
+      "label": "Different comment decision",
+      "group": "Wrong comment",
+      "public_url": "https://tracevity.com/downloads/comment-completion/v1.3.2/reports/wrong/completion-decision.v1.json",
+      "bundle_path": "reports/wrong/completion-decision.v1.json",
+      "media_type": "application/json",
+      "sha256": "8fef0e03457b13247b7f347c0752debec11ad82e1db2b940e279c47fb8df4a81"
+    },
+    "archived_report": {
+      "label": "Timestamped GitHub observation",
+      "group": "Archival observation",
+      "public_url": "https://tracevity.com/downloads/comment-completion/v1.2.0/reports/fresh/completion-report.v1.json",
+      "bundle_path": "reader/archive/completion-report.v1.json",
+      "media_type": "application/json",
+      "sha256": "6345f7d88a880a0458a0ee733e5ae95fce5687cad0a513992f17bb15bc80443a"
+    },
+    "archived_decision": {
+      "label": "Decision at the observation time",
+      "group": "Archival observation",
+      "public_url": "https://tracevity.com/downloads/comment-completion/v1.2.0/reports/fresh/completion-decision.v1.json",
+      "bundle_path": "reader/archive/completion-decision.v1.json",
+      "media_type": "application/json",
+      "sha256": "40af4a9efb90fabf5ddc068897f44eeaca001dc935ede64e8475c59287c32a9f"
+    },
+    "terminal_missing_note": {
+      "label": "Missing terminal receipt note",
+      "group": "Failure records",
+      "public_url": "https://tracevity.com/downloads/comment-completion/v1.3.2/reports/terminal-missing/note.txt",
+      "bundle_path": "reports/terminal-missing/note.txt",
+      "media_type": "text/plain",
+      "sha256": "01f5e49fe0c3a2f4e58acbc2b6eb48b8b23276aec9c01a70cf0d6d5c7360796d"
+    },
+    "fault_note": {
+      "label": "Verifier fault note",
+      "group": "Failure records",
+      "public_url": "https://tracevity.com/downloads/comment-completion/v1.3.2/reports/hard-fault/note.txt",
+      "bundle_path": "reports/hard-fault/note.txt",
+      "media_type": "text/plain",
+      "sha256": "64ae3d83889ed11bbf52bc21f4e0eadce325282dc1b69e07cf3a790db0c6665b"
+    },
+    "fault_decision": {
+      "label": "Verifier fault decision",
+      "group": "Failure records",
+      "public_url": "https://tracevity.com/downloads/comment-completion/v1.3.2/reports/hard-fault/completion-decision.v1.json",
+      "bundle_path": "reports/hard-fault/completion-decision.v1.json",
+      "media_type": "application/json",
+      "sha256": "f6195a42e5eab5f48e072a73f4da893136618060e98b3f4a6d0c4d7eb4157cae"
+    },
+    "fault_artifact_status": {
+      "label": "Artifacts present after the fault",
+      "group": "Failure records",
+      "public_url": "https://tracevity.com/downloads/comment-completion/v1.3.2/reports/hard-fault/artifact-status.json",
+      "bundle_path": "reports/hard-fault/artifact-status.json",
+      "media_type": "application/json",
+      "sha256": "595ae13ddcc946b73590e6569c924c9b872c6dc1d30a1d1bfd9ca06046443c60"
+    }
+  },
+  "finding": "Through attempt 1 in the supplied evidence for github/gh-aw-firewall PR #12481, the selected request links to result comment 7328836108. GitHub returned it at 2026-12-02T15:58:59Z. Status comment 7328433959 is a different comment on the same PR. Current visibility requires a fresh exact-ID read. The full body was not compared with independently expected content, and the posted report’s substantive claims were not evaluated.",
+  "cases": [
+    {
+      "case": "saved",
+      "meaning": "The selected request matches the saved comment.",
+      "verdict": "ESTABLISHED",
+      "reason": "EXACT_REQUEST_TO_RECORD",
+      "written_report_exit": 0,
+      "verifier_exit": 0,
+      "consumer_exit": 0,
+      "checklist_exit": 0,
+      "action": "ADVANCE",
+      "state": "ADVANCED",
+      "decision_reason": "POLICY_SATISFIED"
+    },
+    {
+      "case": "wrong",
+      "meaning": "A different real comment was supplied on the same PR.",
+      "verdict": "CONTRADICTORY",
+      "reason": "WRONG_COMMENT",
+      "written_report_exit": 2,
+      "verifier_exit": 2,
+      "consumer_exit": 2,
+      "checklist_exit": 2,
+      "action": "INVESTIGATE",
+      "state": "OPEN",
+      "decision_reason": "VERIFIER_WITHHELD"
+    },
+    {
+      "case": "pending",
+      "meaning": "The producer acknowledged the request and is still running.",
+      "verdict": "PENDING",
+      "reason": "QUEUED_ACKNOWLEDGED",
+      "written_report_exit": 3,
+      "verifier_exit": 3,
+      "consumer_exit": 3,
+      "checklist_exit": 3,
+      "action": "RECHECK",
+      "state": "OPEN",
+      "decision_reason": "QUEUED_ACKNOWLEDGED"
+    },
+    {
+      "case": "terminal-missing",
+      "meaning": "The producer finished with incomplete receipts.",
+      "verdict": "MISSING_EVIDENCE",
+      "reason": "INCOMPLETE_RECEIPTS",
+      "written_report_exit": 3,
+      "verifier_exit": 3,
+      "consumer_exit": 3,
+      "checklist_exit": 3,
+      "action": "INVESTIGATE",
+      "state": "OPEN",
+      "decision_reason": "VERIFIER_WITHHELD"
+    },
+    {
+      "case": "distinct-writes",
+      "meaning": "The request has receipts for multiple distinct comments.",
+      "verdict": "CONTRADICTORY",
+      "reason": "MULTIPLE_DISTINCT_COMMENTS",
+      "written_report_exit": 2,
+      "verifier_exit": 2,
+      "consumer_exit": 2,
+      "checklist_exit": 2,
+      "action": "INVESTIGATE",
+      "state": "OPEN",
+      "decision_reason": "VERIFIER_WITHHELD"
+    },
+    {
+      "case": "ambiguous",
+      "meaning": "More than one original request fits the selection.",
+      "verdict": "AMBIGUOUS",
+      "reason": "MULTIPLE_ORIGINAL_REQUESTS",
+      "written_report_exit": 3,
+      "verifier_exit": 3,
+      "consumer_exit": 3,
+      "checklist_exit": 3,
+      "action": "INVESTIGATE",
+      "state": "OPEN",
+      "decision_reason": "VERIFIER_WITHHELD"
+    },
+    {
+      "case": "unavailable",
+      "meaning": "GitHub denied access to the producer evidence.",
+      "verdict": "ACQUISITION_UNAVAILABLE",
+      "reason": "HTTP_401",
+      "written_report_exit": 3,
+      "verifier_exit": 3,
+      "consumer_exit": 3,
+      "checklist_exit": 3,
+      "action": "INVESTIGATE",
+      "state": "OPEN",
+      "decision_reason": "VERIFIER_WITHHELD"
+    },
+    {
+      "case": "hard-fault",
+      "meaning": "The verifier wrote a positive report and subsequently exited 70.",
+      "verdict": "ESTABLISHED",
+      "reason": "EXACT_REQUEST_TO_RECORD",
+      "written_report_exit": 0,
+      "verifier_exit": 70,
+      "consumer_exit": 70,
+      "checklist_exit": 70,
+      "action": "INVESTIGATE",
+      "state": "OPEN",
+      "decision_reason": "VERIFIER_EXIT_MISMATCH"
+    },
+    {
+      "case": "saved-current",
+      "meaning": "The historical record leaves a current-visibility requirement open.",
+      "verdict": "ESTABLISHED",
+      "reason": "EXACT_REQUEST_TO_RECORD",
+      "written_report_exit": 0,
+      "verifier_exit": 0,
+      "consumer_exit": 3,
+      "checklist_exit": 3,
+      "action": "INVESTIGATE",
+      "state": "OPEN",
+      "decision_reason": "POLICY_NOT_SATISFIED"
+    },
+    {
+      "case": "fresh",
+      "meaning": "GitHub showed the exact comment at the time of this read.",
+      "verdict": "ESTABLISHED",
+      "reason": "EXACT_REQUEST_TO_RECORD",
+      "written_report_exit": 0,
+      "verifier_exit": 0,
+      "consumer_exit": 0,
+      "checklist_exit": 0,
+      "action": "ADVANCE",
+      "state": "ADVANCED",
+      "decision_reason": "POLICY_SATISFIED"
+    }
+  ],
+  "canonical_reader_url": "https://tracevity.com/verify-comment/#reports",
+  "github_fallback_url": "https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/8acebd8acbda5ce1dddb72d3a9c0db079b6b1b3c/examples/gh-aw-comment-completion/reader/README.md",
+  "github_raw_url": "https://raw.githubusercontent.com/independent-product-lab/tracevity-github-effect-demo/8acebd8acbda5ce1dddb72d3a9c0db079b6b1b3c/examples/gh-aw-comment-completion/reader/evidence.txt"
+}
