@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -232,6 +233,13 @@ class OfficialCommandTests(unittest.TestCase):
         )
         self.assertNotEqual(good["invocation_id"], bad["invocation_id"])
         self.assertIn("could not authorize", note)
+        detail_dir = Path(bad["decision_dir"])
+        fault_note = (detail_dir / "note.md").read_text()
+        self.assertNotIn("](detail.md)", fault_note)
+        self.assertIn("did not produce a detailed summary", fault_note)
+        targets = re.findall(r"\[[^\]]+\]\(([^)]+)\)", fault_note)
+        self.assertEqual(targets, ["completion-report.v1.json"])
+        self.assertTrue(all((detail_dir / name).is_file() for name in targets))
         self.assertEqual(
             read(Path(good["invocation_dir"]) / "release-checklist.json")["state"],
             "ADVANCED",

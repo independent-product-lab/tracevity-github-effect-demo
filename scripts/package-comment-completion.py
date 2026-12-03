@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -72,6 +73,9 @@ def main():
             raise ValueError(f"{case}: note lacks a first-sentence attempt scope")
         # Keep the producer's artifact name fetchable as well as its plain-text reader link.
         files[f"reports/{case}/note.md"] = files[f"reports/{case}/note.txt"]
+        for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", note):
+            if not target.startswith("https://") and f"reports/{case}/{target}" not in files:
+                raise ValueError(f"{case}: note links to absent artifact {target}")
         for name in decision["artifacts"].values():
             if case == "hard-fault" and name == "detail.md":
                 continue
