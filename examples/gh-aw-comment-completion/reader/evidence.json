@@ -1,0 +1,61 @@
+{
+  "schema_version": "tracevity-comment-reader.v1",
+  "as_of": "2026-12-02T15:58:59Z",
+  "source": {
+    "example": "gh-aw-comment-completion-v1.3.0",
+    "archived_example": "gh-aw-comment-completion-v1.2.0",
+    "archived_destination_sha256": "d1957ead6f479445a53b3d5661e2e2e127e67c9d4666e60f1edf90900e313c11",
+    "github_api": "https://api.github.com/repos/github/gh-aw-firewall/issues/comments/7328836108",
+    "producer": "gh-aw 1.4.2"
+  },
+  "task": {
+    "repository": "github/gh-aw-firewall",
+    "pr": 12481,
+    "run_id": "46764076028",
+    "workflow": ".github/workflows/smoke-otel-tracing.lock.yml",
+    "last_attempt": 1,
+    "projected_request_body": "Synthetic result for the offline fixture.",
+    "tool_call_id": "toolu_01YFchigJYZMB1qWT3BUf3JR",
+    "operation": "create",
+    "object": "github.issue_comment"
+  },
+  "chain": {
+    "acknowledgement_output_id": "so_w9g4tk0QRomG",
+    "execution_comment_id": 7328836108,
+    "item_comment_id": 7328836108,
+    "permalink": "https://github.com/github/gh-aw-firewall/pull/12481#issuecomment-7328836108",
+    "other_comment_id": 7328433959,
+    "other_permalink": "https://github.com/github/gh-aw-firewall/pull/12481#issuecomment-7328433959"
+  },
+  "saved": {
+    "verdict": "ESTABLISHED",
+    "reason": "EXACT_REQUEST_TO_RECORD",
+    "verifier_exit": 0,
+    "consumer_exit": 0,
+    "checklist_exit": 0,
+    "state": "ADVANCED",
+    "action": "ADVANCE"
+  },
+  "wrong": {
+    "verdict": "CONTRADICTORY",
+    "reason": "WRONG_COMMENT",
+    "verifier_exit": 2,
+    "consumer_exit": 2,
+    "checklist_exit": 2,
+    "state": "OPEN",
+    "action": "INVESTIGATE"
+  },
+  "limits": [
+    "The producer session and receipt projections are sanitized. Their hashes apply to the supplied fixture bytes.",
+    "The full destination body was not compared with an independently expected body. The comment's substantive claims were not evaluated.",
+    "The archived GET establishes visibility at its timestamp. Current visibility and later attempts require a new read."
+  ],
+  "artifacts": {
+    "saved_report": "reports/saved/completion-report.v1.json",
+    "saved_decision": "reports/saved/completion-decision.v1.json",
+    "wrong_report": "reports/wrong/completion-report.v1.json",
+    "wrong_decision": "reports/wrong/completion-decision.v1.json",
+    "archived_report": "https://tracevity.com/downloads/comment-completion/v1.2.0/reports/fresh/completion-report.v1.json",
+    "archived_decision": "https://tracevity.com/downloads/comment-completion/v1.2.0/reports/fresh/completion-decision.v1.json"
+  }
+}

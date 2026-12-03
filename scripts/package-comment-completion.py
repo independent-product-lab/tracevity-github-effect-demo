@@ -6,8 +6,8 @@ from pathlib import Path
 import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-TAG = "gh-aw-comment-completion-v1.2.0"
-NAME = "tracevity-comment-completion-v1.2.0"
+TAG = "gh-aw-comment-completion-v1.3.0"
+NAME = "tracevity-comment-completion-v1.3.0"
 SOURCE = "examples/gh-aw-comment-completion/"
 REPO = Path(__file__).resolve().parents[1]
 CASES = ("saved", "saved-current", "wrong", "fresh", "pending", "terminal-missing",
@@ -57,12 +57,27 @@ def main():
         for name in decision["artifacts"].values():
             if f"reports/{case}/{name}" not in files:
                 raise ValueError(f"{case}: missing decision artifact {name}")
+    template_key = "consumer/external-check-existing-comment.yml.in"
+    workflow_key = "consumer/.github/workflows/check-existing-comment.yml"
+    template = files[template_key]
+    token = b"__TRACEVITY_DEMO_REVISION__"
+    if template.count(token) != 2:
+        raise ValueError("Pin both external jobs to the immutable release source")
+    external_job = template.replace(token, rev.encode("ascii"))
+    if external_job.count(b"repository: independent-product-lab/tracevity-github-effect-demo") != 2:
+        raise ValueError("Each external job must select the trusted release repository")
+    files[workflow_key] = external_job
+    reader = json.loads(files["reader/evidence.json"])
+    for case in ("saved", "wrong"):
+        decision = json.loads(files[f"reports/{case}/completion-decision.v1.json"])
+        if any(reader[case][key] != decision[key] for key in ("verdict","action","consumer_exit","verifier_exit")):
+            raise ValueError("Reader disagrees with generated " + case + " verdict or actual exit")
     manifest = {
         "schema_version": "1", "example_tag": TAG, "source": rev,
         "gh_aw_compiler": "1.4.2", "profile": "gh-aw-1.4.2-add-comment",
         "python": "3.11+", "standalone_verifier_sha256": digest(files["verify.py"]),
         "report_schema": "completion-report.v1", "decision_schema": "completion-decision.v1",
-        "cli_package": "0.5.12", "inspector_gate_engine": "0.5.10",
+        "cli_package": "0.5.13", "standalone_requires_cli_package": False, "inspector_gate_engine": "0.5.10",
         "original_fixture_revision": "6eda9e443362ad200f50163c03806eb648128360",
         "licenses": ["LICENSE", "LICENSE.gh-aw", "LICENSE.gh-aw-firewall"],
         "files": {name: digest(content) for name, content in sorted(files.items())},
@@ -76,10 +91,11 @@ def main():
             entry.create_system = 3
             entry.external_attr = modes.get(name, 0o100644) << 16
             output.writestr(entry, content, compress_type=ZIP_DEFLATED, compresslevel=9)
-            if name in ("manifest.json", "contract.txt") or name.startswith("reports/"):
+            if name in ("manifest.json", "contract.txt") or name.startswith(("reports/", "reader/")):
                 dest = args.out / name
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(content)
+    (args.out / "check-existing-comment.yml").write_bytes(external_job)
     (args.out / "SHA256SUMS").write_text(f"{digest(archive.read_bytes())}  {archive.name}\n")
     print((args.out / "SHA256SUMS").read_text(), end="")
 

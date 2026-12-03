@@ -1,19 +1,31 @@
 # Did this agent post the GitHub comment it promised?
 
-[Run the offline check](https://tracevity.com/verify-comment/#offline) · [Check my workflow](https://tracevity.com/verify-comment/#workflow) · [Read a report without running code](https://tracevity.com/verify-comment/#reports)
+[Check my workflow](https://tracevity.com/verify-comment/#workflow) · [Run the offline example](https://tracevity.com/verify-comment/#offline) · [Read the evidence](examples/gh-aw-comment-completion/reader/README.md)
 
-From a new directory, download and verify the v1.2.0 bundle. Once acquired, the replay uses Python 3.11+ and runs offline.
+Download the **release asset** and its checksum with Python 3.11 or newer available. The release ZIP contains the runnable command, native fixtures, generated reports and licenses.
 
 ```sh
-work=$(mktemp -d) && cd "$work" &&
-curl -fsSLO https://tracevity.com/downloads/comment-completion/v1.2.0/tracevity-comment-completion-v1.2.0.zip &&
-curl -fsSLO https://tracevity.com/downloads/comment-completion/v1.2.0/SHA256SUMS &&
+release=https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/gh-aw-comment-completion-v1.3.0
+curl -fsSLO "$release/tracevity-comment-completion-v1.3.0.zip" &&
+curl -fsSLO "$release/SHA256SUMS" &&
 shasum -a 256 -c SHA256SUMS &&
-python3 -m zipfile -e tracevity-comment-completion-v1.2.0.zip . &&
-python3 tracevity-comment-completion-v1.2.0/offline.py --out-dir results
+python3 -m zipfile -e tracevity-comment-completion-v1.3.0.zip . &&
+cd tracevity-comment-completion-v1.3.0
 ```
 
-For the selected gh-aw request on PR #12481, the supplied saved result comment `7328836108` permits a historical checklist item to advance. The same report leaves an item requiring current visibility open. Substituting the status comment `7328433959` yields `WRONG_COMMENT` and keeps the item open. Inspect `results/witnessed-actions.json` for the verifier, consumer and next-job exits and state. [Verifier source and fixture licenses](examples/gh-aw-comment-completion/) · [GitHub release mirror](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/tag/gh-aw-comment-completion-v1.2.0)
+For your own run, use the original call ID assigned by the task. The command reads a supported GitHub Actions run with an authenticated GitHub CLI. If the task supplied a marker, replace `--tool-call-id "$ORIGINAL_CALL"` with `--marker "$ASSIGNED_MARKER"`.
+
+```sh
+python3 check_comment.py --run-url "$RUN_URL" --tool-call-id "$ORIGINAL_CALL" --policy fresh --output checks
+```
+
+For a fully offline check, use the original evidence folder and a saved GitHub comment. This packaged example selects the result on `github/gh-aw-firewall` PR #12481.
+
+```sh
+python3 check_comment.py --evidence-dir fixtures --tool-call-id toolu_01YFchigJYZMB1qWT3BUf3JR --policy historical --output checks
+```
+
+On each invocation the final JSON line identifies the fresh output directory, note, verifier and policy exits, and separate checklist receipt. The command returns the witnessed checklist exit. [Supported inputs, permissions and recovery](examples/gh-aw-comment-completion/README.md) · [Separate CI job](examples/gh-aw-comment-completion/consumer/HANDOFF.md) · [First-party reference](https://tracevity.com/verify-comment/) · [Public corrections](https://github.com/independent-product-lab/tracevity-feedback)
 
 ## Immediate-write OpenTelemetry demo
 

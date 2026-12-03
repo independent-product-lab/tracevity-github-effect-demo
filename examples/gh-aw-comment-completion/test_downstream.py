@@ -151,11 +151,17 @@ class RunnerTests(unittest.TestCase):
         step = JOB.split("        id: completion\n        run: |\n")[1].split(
             "\n        env:"
         )[0]
+        self.assertIn("examples/gh-aw-comment-completion/check_comment.py", step)
         self.assertIn(
-            "examples/gh-aw-comment-completion/decision.py --workflow-task", step
+            '--run-url "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"',
+            step,
         )
-        self.assertIn("--github-read --policy fresh --producer-origin provider", step)
-        self.assertIn("completion-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT", step)
+        self.assertIn('--reviewed-lock "${workflow_lock%@*}"', step)
+        self.assertIn(
+            '--policy fresh --producer-origin provider --output "$RUNNER_TEMP/comment-checks"',
+            step,
+        )
+        self.assertIn("path: ${{ steps.completion.outputs.decision_dir }}", JOB)
         self.assertIn("--allow-tool safeoutputs", LOCK.decode())
         self.assertNotIn("GH_AW_MCP_CLI_SERVERS_LIST", LOCK.decode())
 

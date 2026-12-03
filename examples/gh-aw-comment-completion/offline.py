@@ -61,7 +61,7 @@ def missing_bundle(root, state):
     return path
 
 
-def witness(directory, consumer_exit):
+def witness(directory, consumer_exit, *, output_dir=None, stdout=None):
     # The caller owns both processes. A rejected directory must never supply state
     # or a verifier exit from the previous run.
     raw = b""
@@ -71,13 +71,13 @@ def witness(directory, consumer_exit):
         obj = decode(raw)
     except (OSError, ValueError, UnicodeError):
         pass
-    origin = directory
+    origin = output_dir if output_dir is not None else directory
     if (
         not isinstance(obj, dict)
         or obj.get("consumer_exit") != consumer_exit
         or not directory.is_dir()
-        or (directory / "checklist-action.json").exists()
-        or (directory / "release-checklist.json").exists()
+        or (origin / "checklist-action.json").exists()
+        or (origin / "release-checklist.json").exists()
     ):
         origin = Path(
             tempfile.mkdtemp(prefix=directory.name + "-held-", dir=directory.parent)
@@ -107,6 +107,7 @@ def witness(directory, consumer_exit):
             decision.digest(raw) if raw else "",
         ],
         check=False,
+        stdout=stdout,
     )
     observed = decode(receipt.read_bytes())
     if observed["exit"] != process.returncode or observed[

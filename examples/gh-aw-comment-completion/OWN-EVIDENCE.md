@@ -1,3 +1,5 @@
+The v1.3 command accepts the original folder directly. Use `python3 check_comment.py --evidence-dir FOLDER --tool-call-id ORIGINAL --policy historical --output checks`. [Folder layout and supported run URLs](README.md)
+
 # Check a second workflow from its original files
 
 This path checks a new top-level PR conversation comment created by gh-aw 1.4.2 through native `safeoutputs-add_comment`. Python 3.11+ and the downloaded standalone example are sufficient for saved evidence. The original producer owns the write. The example uses local files and a disposable checklist.
