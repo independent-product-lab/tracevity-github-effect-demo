@@ -1,0 +1,45 @@
+{
+  "action": "ADVANCE",
+  "advance_allowed": true,
+  "artifacts": {
+    "detail": "detail.md",
+    "invocation": "invocation.v1.json",
+    "note": "note.md",
+    "report": "completion-report.v1.json"
+  },
+  "consumer_exit": 0,
+  "decision_reason": "POLICY_SATISFIED",
+  "evaluator_revision": {
+    "example": "gh-aw-comment-completion-v1.2.0",
+    "sha256": "eb054691db328113926ca9ca7bc2c20a68ecb7f9663c5f3df218a5cc88988a33"
+  },
+  "expectation": {
+    "claim_scope": "fresh_destination",
+    "last_attempt": 1,
+    "object": "github.issue_comment",
+    "operation": "create",
+    "pr": 12481,
+    "repository": "github/gh-aw-firewall",
+    "run_id": "46764076028",
+    "tool_call_id": "toolu_01YFchigJYZMB1qWT3BUf3JR",
+    "workflow": ".github/workflows/smoke-otel-tracing.lock.yml"
+  },
+  "expectation_encoding": "exact-input-bytes",
+  "expectation_sha256": "34e019262683b74b9b21927619b14ed8bace3caf0b4255576ee88c51134ab39c",
+  "invocation_id": "5c978bcb-5492-4228-9abe-5ff83f11a9cf",
+  "next_evidence": [],
+  "policy": {
+    "observation": "fresh",
+    "producer_origin": "any",
+    "require_exact_content": false
+  },
+  "producer_origin": "SANITIZED_FIXTURE",
+  "reasons": [
+    "EXACT_REQUEST_TO_RECORD"
+  ],
+  "report_sha256": "6345f7d88a880a0458a0ee733e5ae95fce5687cad0a513992f17bb15bc80443a",
+  "schema_version": "1",
+  "scope": {},
+  "verdict": "ESTABLISHED",
+  "verifier_exit": 0
+}

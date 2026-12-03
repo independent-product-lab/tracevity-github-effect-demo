@@ -7,8 +7,8 @@ from pathlib import Path
 import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-TAG = "gh-aw-comment-completion-v1.3.1"
-NAME = "tracevity-comment-completion-v1.3.1"
+TAG = "gh-aw-comment-completion-v1.3.2"
+NAME = "tracevity-comment-completion-v1.3.2"
 SOURCE = "examples/gh-aw-comment-completion/"
 REPO = Path(__file__).resolve().parents[1]
 CASES = ("saved", "saved-current", "wrong", "fresh", "pending", "terminal-missing",
@@ -96,6 +96,29 @@ def main():
         decision = json.loads(files[f"reports/{case}/completion-decision.v1.json"])
         if any(reader[case][key] != decision[key] for key in ("verdict","action","consumer_exit","verifier_exit")):
             raise ValueError("Reader disagrees with generated " + case + " verdict or actual exit")
+    public_reader = json.loads(files["reader/evidence.v2.json"])
+    if set(reader["artifacts"]) != set(public_reader["artifacts"]) or len(reader["artifacts"]) != 10:
+        raise ValueError("Reader artifact inventory differs")
+    for key, locator in public_reader["artifacts"].items():
+        if (locator["public_url"] != reader["artifacts"][key] or
+                not locator["public_url"].startswith("https://tracevity.com/downloads/comment-completion/") or
+                digest(files[locator["bundle_path"]]) != locator["sha256"]):
+            raise ValueError("Reader locator or offline evidence digest differs for " + key)
+    mirror_revision = public_reader["github_fallback_url"].split("/blob/")[1].split("/")[0]
+    for name in ("README.md", "evidence.txt"):
+        if git("show", f"{mirror_revision}:{SOURCE}reader/{name}") != files["reader/" + name]:
+            raise ValueError("Pinned GitHub mirror differs from " + name)
+    for case in public_reader["cases"]:
+        prefix = "reports/" + case["case"] + "/"
+        report, invocation, policy, action = (
+            json.loads(files[prefix + name]) for name in
+            ("completion-report.v1.json", "invocation.v1.json", "completion-decision.v1.json", "checklist-action.json")
+        )
+        recorded = (report["verdict"], report["reasons"][0], invocation["verifier_exit"],
+                    policy["consumer_exit"], action["exit"], action["action"], action["state"])
+        if recorded != tuple(case[field] for field in
+                            ("verdict", "reason", "verifier_exit", "consumer_exit", "checklist_exit", "action", "state")):
+            raise ValueError("Reader matrix differs from the actual case " + case["case"])
     manifest = {
         "schema_version": "1", "example_tag": TAG, "source": rev,
         "gh_aw_compiler": "1.4.2", "profile": "gh-aw-1.4.2-add-comment",

@@ -4,13 +4,13 @@ The supported producer is gh-aw 1.4.2 using create-only safe outputs for a new t
 
 ## Check my workflow
 
-From the extracted [release bundle](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/tag/gh-aw-comment-completion-v1.3.1), run:
+From the extracted [release bundle](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/tag/gh-aw-comment-completion-v1.3.2), run:
 
 ```sh
-python3 check_comment.py --run-url "$RUN_URL" --tool-call-id "$ORIGINAL_CALL" --policy fresh --output checks
+python3 check_comment.py --run-url "${RUN_URL:?Set RUN_URL to your GitHub Actions run URL}" --tool-call-id "${ORIGINAL_CALL_ID:?Set ORIGINAL_CALL_ID from your independent task assignment}" --policy fresh --output checks
 ```
 
-Use a normal `https://github.com/OWNER/REPO/actions/runs/NUMBER` URL and an independent task assignment. With the owned producer, the command can read the recorded assignment from its attempt-bound handoff when the workflow lock is reviewed. An existing producer can supply an original call ID, an exact preassigned first-line `--marker`, or an independently predeclared `--request-body-sha256`. Without an assignment the command lists eligible original calls, holds the checklist open, and performs zero destination reads. Use the task owner's assignment to choose among them.
+Use a normal `https://github.com/OWNER/REPO/actions/runs/NUMBER` URL and an independent task assignment. With the owned producer, the command can read the recorded assignment from its attempt-bound handoff when the workflow lock is reviewed. An existing producer can supply an original call ID, an exact preassigned first-line `--marker`, or an independently predeclared `--request-body-sha256`. Without an assignment the command lists eligible original calls, holds the checklist open, and performs zero destination reads. To force discovery even when a task handoff is available, use `--list-requests`. Use the task owner's assignment to choose among them.
 
 The online path uses `gh api` with GET. The credential needs read access to Actions runs, jobs, artifacts and repository contents. It also needs read access to the PR and selected issue comment. Public Actions artifact downloads can require a signed-in reader. The command reads the run's PR association or attempts to resolve the exact run commit to a PR. If GitHub cannot identify one, add the assigned `--pr NUMBER`. For an unfamiliar producer, review the compiled lock from the run's workflow revision and supply `--reviewed-lock PATH`. The verifier computes its digest and checks the pinned create-only profile. `reviewed-locks.json` contains the independently reviewed smoke locks. A job-wide comment ID is only a cross-check.
 
@@ -43,13 +43,23 @@ Supply each eligible attempt's own original files. Keep absent or unreadable evi
 
 For identity only, `fixtures/result-comment.json` shows the minimal saved GitHub response. For the separate optional CLI REST importer, `fixtures/synthetic-full-comment.json` includes the full required values. To require exact destination text, give `--expected-body-file` with the independently expected complete UTF-8 GitHub body, including any footer and final newline. A byte match does not assess the truth of its contents. `--producer-origin provider` requires the authenticated producer-archive path.
 
+## List original requests
+
+From the extracted bundle with Python 3.11+ and authenticated read-only GitHub CLI access, set `RUN_URL` to your supported producer run. List the original calls without reading a destination comment, even if the producer supplied a task handoff. Select a call from the independent assignment before verifying it.
+
+```sh
+python3 check_comment.py --run-url "${RUN_URL:?Set RUN_URL to your GitHub Actions run URL}" --list-requests --output checks
+```
+
+With available sessions, discovery lists the eligible calls and returns 3 with an OPEN checklist. Missing access or an unreviewed workflow produces a recovery note.
+
 ## Consume the result
 
-Read the final JSON line from your own process and the `note.txt` it identifies. Each invocation under `--output` is new. It contains the report, decision, acquisition facts, subprocess exits and a separate checklist-action receipt. Exit 0 advances the specific item. A different real comment or conflicting writes produce exit 2. Missing or pending evidence holds with exit 3. Invalid inputs return 4. A verifier execution failure can return 70 even if a successful-looking report was already written. Only the separate caller's witnessed action authorizes release work. [Copy the separate CI job](consumer/HANDOFF.md) · [Decision contract](DECISIONS.md)
+Read the final JSON line from your own process and the `note.txt` it identifies. Each invocation under `--output` is new. It contains the report, decision, acquisition facts, subprocess exits and a separate checklist-action receipt. Exit 0 advances the specific item. A different real comment or conflicting writes produce exit 2. Missing or pending evidence holds with exit 3. Invalid inputs return 4. A verifier execution failure can return 70 even if a successful-looking report was already written. Only the separate caller's witnessed action authorizes release work. [View the separate CI job](consumer/HANDOFF.md) · [Decision contract](DECISIONS.md)
 
 ## Read the evidence
 
-[One-page GitHub mirror](reader/README.md) · [First-party reader](https://tracevity.com/verify-comment/#reports) · [Corrections](https://github.com/independent-product-lab/tracevity-feedback)
+[Pinned GitHub reader](https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/8acebd8acbda5ce1dddb72d3a9c0db079b6b1b3c/examples/gh-aw-comment-completion/reader/README.md) · [Raw evidence text](https://raw.githubusercontent.com/independent-product-lab/tracevity-github-effect-demo/8acebd8acbda5ce1dddb72d3a9c0db079b6b1b3c/examples/gh-aw-comment-completion/reader/evidence.txt) · [First-party reader](https://tracevity.com/verify-comment/#reports) · [Corrections](https://github.com/independent-product-lab/tracevity-feedback)
 
 ## Historical v1.2 integration reference
 
@@ -130,7 +140,7 @@ The example marker can repeat on a rerun. Selection reads only the current attem
 From a new directory, clone the reference tag and vendor its verifier and example workflow into a separate local Git repository. Use the pinned gh-aw v1.4.2 compiler and an authenticated GitHub CLI reader. These commands compile and exercise the steps locally. They create no issue or pull request comment.
 
 ```sh
-git clone --depth 1 --branch gh-aw-comment-completion-v1.3.1 \
+git clone --depth 1 --branch gh-aw-comment-completion-v1.3.2 \
   https://github.com/independent-product-lab/tracevity-github-effect-demo.git reference
 git init consumer
 example=examples/gh-aw-comment-completion
@@ -144,7 +154,7 @@ python3 -m unittest discover -s "$example" -v
 python3 "$example/qualification/readback.py" --out-dir ../readback
 ```
 
-The [hosted read-only workflow](https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/gh-aw-comment-completion-v1.3.1/.github/workflows/comment-completion-readback.yml) exercises the same command. Its original-run report identifies whether the runner could read the historical Actions archives and exact GitHub comment. The remaining cases use controlled producer inputs with two existing public comments on the same PR, including reversed candidate order and incomplete or conflicting receipt histories. Only the selected positive cases permit a real comment GET. Each case saves its exit, endpoints, JSON verdict and Markdown summary. A runner with restricted access to the original archives preserves its acquisition failure separately.
+The [hosted read-only workflow](https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/gh-aw-comment-completion-v1.3.2/.github/workflows/comment-completion-readback.yml) exercises the same command. Its original-run report identifies whether the runner could read the historical Actions archives and exact GitHub comment. The remaining cases use controlled producer inputs with two existing public comments on the same PR, including reversed candidate order and incomplete or conflicting receipt histories. Only the selected positive cases permit a real comment GET. Each case saves its exit, endpoints, JSON verdict and Markdown summary. A runner with restricted access to the original archives preserves its acquisition failure separately.
 
 ### Map original artifacts to a run
 

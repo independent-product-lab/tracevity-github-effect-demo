@@ -317,6 +317,28 @@ sys.stdout.buffer.write(raw)
                     for x in (route / "seen").read_text().splitlines()
                 )
             )
+        # A legitimate assignment can resolve the run's PR during discovery but may never
+        # turn a request listing into a fresh comment read or checklist advancement.
+        handoff = self.root / "assigned-handoff.json"
+        handoff.write_text(json.dumps({
+            "schema_version": "tracevity-task-handoff.v1", "repository": REPO, "pr": PR,
+            "run_id": str(RUN), "attempt": 1, "workflow": LOCK_PATH, "workflow_sha": HEAD,
+            "reviewed_lock_sha256": verify.digest(LOCK), "operation": "create",
+            "object": "github.issue_comment", "assignment": {"kind": "first_line_marker", "value": "Assigned task"},
+            "selection_status": "SELECTED", "original_tool_call_id": call_id,
+        }))
+        for flag, expected in [([], 0), (["--list-requests"], 3)]:
+            (route / "seen").unlink(missing_ok=True)
+            result, report, audit, note = self.call(
+                "--run-url", f"https://github.com/{REPO}/actions/runs/{RUN}", "--reviewed-lock", lock,
+                "--task-handoff", handoff, *flag, env=cfg)
+            self.assertEqual(result["checklist_exit"], expected, report)
+            comments = [p for p in (route / "seen").read_text().splitlines() if "/issues/comments/" in p]
+            self.assertEqual(len(comments), int(not flag))
+            if flag:
+                self.assertEqual((result["state"], audit["destination_gets"]), ("OPEN", []))
+                self.assertEqual(report["reasons"], ["ORIGINAL_SELECTOR_REQUIRED"])
+                self.assertIn(call_id, note)
         for drift, code in [(False, 0), (True, 3)]:
             (route / "seen").unlink(missing_ok=True)
             env = dict(cfg)

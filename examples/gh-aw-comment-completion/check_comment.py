@@ -30,6 +30,8 @@ def main(argv=None):
         "--evidence-dir", type=Path, help="Offline folder of original attempt evidence"
     )
     request = parser.add_mutually_exclusive_group()
+    request.add_argument("--list-requests", action="store_true",
+                         help="List eligible original calls and keep the checklist open without reading any destination comment")
     request.add_argument(
         "--tool-call-id", help="Independently assigned original add-comment tool call"
     )
