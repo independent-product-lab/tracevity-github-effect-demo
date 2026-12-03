@@ -271,7 +271,7 @@ def verified_archives(inv, report):
     )
 
 
-def note(result, report, *, provider_as_of=None):
+def note(result, report, directory, *, provider_as_of=None):
     if (
         result["decision_reason"]
         in ("REPORT_BINDING_INVALID", "VERIFIER_EXIT_MISMATCH")
@@ -360,7 +360,15 @@ def note(result, report, *, provider_as_of=None):
                 if values:
                     lines.append(f"{key}: {attempts(values)}.")
     lines.extend(result["next_evidence"])
-    lines.extend(["", f"[Full report]({REPORT}) · [Detailed summary]({DETAIL})"])
+    links = []
+    if (directory / REPORT).is_file():
+        links.append(f"[Full report]({REPORT})")
+    if (directory / DETAIL).is_file():
+        links.append(f"[Detailed summary]({DETAIL})")
+    else:
+        lines.append("The verifier did not produce a detailed summary for this invocation.")
+    if links:
+        lines.extend(["", " · ".join(links)])
     return "\n".join(lines) + "\n"
 
 
@@ -372,7 +380,7 @@ def persist_result(directory, inv, raw, policy, *, provider_as_of=None):
         report = decode(raw) if raw else None
     except (ValueError, RecursionError, UnicodeError):
         report = None
-    message = note(result, report, provider_as_of=provider_as_of)
+    message = note(result, report, directory, provider_as_of=provider_as_of)
     (directory / NOTE).write_text(message, encoding="utf-8")
     return result
 
