@@ -1,7 +1,7 @@
 {
   "verdict": "ESTABLISHED",
   "exit_code": 0,
-  "allowed_claim": "The supplied snapshot and receipts connect this request to comment 7328836108 on PR 12481.",
+  "allowed_claim": "Through attempt 1 in the supplied evidence (later attempts were not checked), the supplied snapshot and receipts connect this request to comment 7328836108 on PR 12481.",
   "reasons": [
     "EXACT_REQUEST_TO_RECORD"
   ]
