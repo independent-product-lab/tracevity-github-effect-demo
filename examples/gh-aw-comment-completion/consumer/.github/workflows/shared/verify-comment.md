@@ -33,20 +33,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
-          TRUSTED_EXPECTATION_JSON: ${{ needs.select_request.outputs.expectation_json }}
-          SELECTION_STATUS: ${{ needs.select_request.outputs.selection_status }}
+          ASSIGNED_ORIGINAL: ${{ needs.select_request.outputs.original_tool_call_id }}
           SAFE_OUTPUTS_STATE: ${{ needs.safe_outputs.result }}
           JOB_COMMENT_ID: ${{ needs.safe_outputs.outputs.comment_id }}
         run: |
-          python3 examples/gh-aw-comment-completion/decision.py --workflow-task \
-            --github-read --policy fresh --producer-origin provider \
-            --out-dir "$RUNNER_TEMP/completion-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          workflow_lock="${GITHUB_WORKFLOW_REF#"$GITHUB_REPOSITORY"/}"
+          assigned_marker="Build report for run ${GITHUB_RUN_ID} on PR #${EXPECTED_PR}"
+          selector=(--marker "$assigned_marker")
+          if [[ -n "$ASSIGNED_ORIGINAL" ]]; then selector=(--tool-call-id "$ASSIGNED_ORIGINAL"); fi
+          python3 examples/gh-aw-comment-completion/check_comment.py \
+            --run-url "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --pr "$EXPECTED_PR" "${selector[@]}" --reviewed-lock "${workflow_lock%@*}" \
+            --policy fresh --producer-origin provider --output "$RUNNER_TEMP/comment-checks"
       - name: Preserve the agent's completion report
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: completion-report-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/completion-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.completion.outputs.decision_dir }}
           if-no-files-found: error
           retention-days: "7"
   release_checklist:

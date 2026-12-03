@@ -312,7 +312,8 @@ class Inputs:
             return []
         value = digest(raw)
         if value != descriptor["sha256"]:
-            invalid("An artifact digest does not match the bundle.")
+            members = {"session": "agent-session.jsonl", "executions": "safe-output-executions.jsonl", "items": "safe-output-items.jsonl"}
+            invalid(f"Run {self.report['coverage']['run_id']} attempt {number}: {origin}/{members[role]} differs from the recorded SHA-256. Reacquire that exact original.")
         meta = {"kind": "USER_PROVIDED", "source": origin, "sha256": value}
         if "artifact_id" in descriptor or "archive_sha256" in descriptor:
             if not positive(descriptor.get("artifact_id")) or not matches(
@@ -1182,7 +1183,8 @@ def verify_destination(report, expected, cid, args, github_reader=None):
         claim += " The body matched the required SHA-256 byte for byte."
     checked(report, "request_to_record")
     report["request_to_record"] = "ESTABLISHED"
-    return claim
+    scope = f"Through attempt {expected['last_attempt']} in the supplied evidence (later attempts were not checked)"
+    return f"{scope}, {claim[:1].lower()}{claim[1:]}"
 
 
 def evaluate(args, *, github_reader=None, attempt_handoffs=None):

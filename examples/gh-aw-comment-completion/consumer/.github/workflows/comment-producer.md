@@ -46,13 +46,16 @@ jobs:
     outputs:
       expectation_json: ${{ steps.select.outputs.expectation_json }}
       selection_status: ${{ steps.select.outputs.selection_status }}
+      original_tool_call_id: ${{ steps.select.outputs.original_tool_call_id }}
     steps:
       - name: Check out the reviewed request selector
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.base.sha || github.workflow_sha }}
           persist-credentials: false
-          sparse-checkout: examples/gh-aw-comment-completion
+          sparse-checkout: |
+            examples/gh-aw-comment-completion
+            .github/workflows
       - name: Nominate from the original request session
         id: select
         env:
@@ -60,7 +63,24 @@ jobs:
           EXPECTED_PR: ${{ github.event.pull_request.number || inputs.pr_number }}
         run: |
           python3 examples/gh-aw-comment-completion/select_request.py \
-            --marker "Build report for run ${GITHUB_RUN_ID} on PR #${EXPECTED_PR}"
+            --marker "Build report for run ${GITHUB_RUN_ID} on PR #${EXPECTED_PR}" \
+            --handoff "$RUNNER_TEMP/task-handoff.v1.json"
+      - name: Archive the task assignment and original selection
+        id: archive_handoff
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tracevity-task-handoff-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/task-handoff.v1.json
+          if-no-files-found: error
+          retention-days: "7"
+      - name: Record this task handoff upload
+        if: ${{ always() && steps.archive_handoff.outcome == 'success' }}
+        env:
+          HANDOFF_ID: ${{ steps.archive_handoff.outputs.artifact-id }}
+          HANDOFF_DIGEST: ${{ steps.archive_handoff.outputs.artifact-digest }}
+        run: |
+          printf 'TRACEVITY_HANDOFF_UPLOAD %s %s\n' "$HANDOFF_ID" "${HANDOFF_DIGEST#sha256:}"
   qualify_terminal_omission:
     name: Qualify a controlled terminal receipt omission on the demo
     needs: [safe_outputs, select_request]

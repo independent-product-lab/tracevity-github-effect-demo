@@ -1,0 +1,18 @@
+{
+  "github/gh-aw-firewall": {
+    ".github/workflows/smoke-chroot.lock.yml": [
+      "c612503ebf6e640b846fde27c7b70c6ebd0e5531fedd171b8c7c151cd175035e"
+    ],
+    ".github/workflows/smoke-copilot.lock.yml": [
+      "6d06985eced301b4856136a33d2566c2456210eae791e78c1354b84a0225096e"
+    ],
+    ".github/workflows/smoke-otel-tracing.lock.yml": [
+      "b697cf9b8389579fb6e7e4014fbc0ca86f2c85f0cdd4aedb8b223d19f3843960"
+    ]
+  },
+  "independent-product-lab/tracevity-github-effect-demo": {
+    ".github/workflows/comment-producer.lock.yml": [
+      "ec51aa21645b5ba7423455c974bf910cee7968efec876f065194bbf80fa31eec"
+    ]
+  }
+}

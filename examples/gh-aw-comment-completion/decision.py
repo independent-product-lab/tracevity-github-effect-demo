@@ -21,7 +21,7 @@ DETAIL = "detail.md"
 NOTE = "note.md"
 REPORT_SCHEMA = decode((HERE / "completion-report.v1.schema.json").read_bytes())
 DECISION_SCHEMA = decode((HERE / "completion-decision.v1.schema.json").read_bytes())
-EXAMPLE_VERSION = "gh-aw-comment-completion-v1.2.0"
+EXAMPLE_VERSION = "gh-aw-comment-completion-v1.3.0"
 
 
 def digest(data):
@@ -295,6 +295,18 @@ def note(result, report):
             first = f"Using a saved snapshot, {receipts} link this request to comment {cid} on PR {expected['pr']}."
     else:
         first = report["allowed_claim"]
+    if (
+        report
+        and report["verdict"] == "ESTABLISHED"
+        and result["decision_reason"]
+        not in ("REPORT_BINDING_INVALID", "VERIFIER_EXIT_MISMATCH")
+    ):
+        claim = report["allowed_claim"]
+        if claim.startswith("Across ") or claim.startswith("Through attempt "):
+            prefix = claim.partition(", ")[0]
+        else:
+            prefix = f"Through attempt {report['expected']['last_attempt']} in the supplied evidence (later attempts were not checked)"
+        first = prefix + ", " + first[:1].lower() + first[1:]
     lines = [
         first,
         "",
@@ -314,7 +326,11 @@ def note(result, report):
         attempts = lambda values: ", ".join(map(str, values)) or "none"
         lines.extend(
             [
-                f"Attempts covered: {attempts(cov['attempts_inspected'])}. Missing: {attempts(cov['missing_attempts'])}.",
+                (
+                    f"Attempts inspected: {attempts(cov['attempts_inspected'])}. Missing whole attempts: {attempts(cov['missing_attempts'])}."
+                    if cov.get("run_id")
+                    else "The original-input preflight did not establish attempt coverage."
+                ),
                 "Destination content: "
                 + (
                     "exact SHA-256 matched."
@@ -323,6 +339,30 @@ def note(result, report):
                 ),
             ]
         )
+        members = {
+            "session": ("agent", "agent-session.jsonl"),
+            "executions": ("safe-outputs-items", "safe-output-executions.jsonl"),
+            "items": ("safe-outputs-items", "safe-output-items.jsonl"),
+        }
+        for gap in cov["input_gaps"]:
+            words = gap.split()
+            if len(words) == 3 and words[0] == "attempt" and words[2] in members:
+                number, role = words[1:]
+                archive, member = members[role]
+                row = next(
+                    (
+                        r
+                        for r in report["provenance"]["workflow_inputs"]
+                        if str(r.get("attempt")) == number and r.get("role") == role
+                    ),
+                    {},
+                )
+                status = row.get("reason", row.get("kind", "NOT_SUPPLIED"))
+                lines.append(
+                    f"Run {cov.get('run_id', 'unknown')}, attempt {number}: {archive}/{member} ({status}). Recover that exact original member from the attempt's {archive} upload."
+                )
+            else:
+                lines.append("Input gap: " + gap + ".")
         if report["verdict"] == "CONTRADICTORY":
             for key in ("comment_ids", "destination_ids"):
                 values = report["candidates"].get(key, [])

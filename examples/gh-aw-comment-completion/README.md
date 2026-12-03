@@ -1,4 +1,59 @@
-# Did this agent post the GitHub comment it promised?
+# Check one promised GitHub PR comment
+
+The supported producer is gh-aw 1.4.2 using create-only safe outputs for a new top-level PR conversation comment. The official command runs the existing selector, receipt verifier, declared policy and a separate disposable checklist process. It requires Python 3.11 or newer. The offline path uses the Python standard library.
+
+## Check my workflow
+
+From the extracted [release bundle](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/tag/gh-aw-comment-completion-v1.3.0), run:
+
+```sh
+python3 check_comment.py --run-url "$RUN_URL" --tool-call-id "$ORIGINAL_CALL" --policy fresh --output checks
+```
+
+Use a normal `https://github.com/OWNER/REPO/actions/runs/NUMBER` URL and an independent task assignment. With the owned producer, the command can read the recorded assignment from its attempt-bound handoff when the workflow lock is reviewed. An existing producer can supply an original call ID, an exact preassigned first-line `--marker`, or an independently predeclared `--request-body-sha256`. Without an assignment the command lists eligible original calls, holds the checklist open, and performs zero destination reads. Use the task owner's assignment to choose among them.
+
+The online path uses `gh api` with GET. The credential needs read access to Actions runs, jobs, artifacts and repository contents. It also needs read access to the PR and selected issue comment. Public Actions artifact downloads can require a signed-in reader. The command reads the run's PR association or attempts to resolve the exact run commit to a PR. If GitHub cannot identify one, add the assigned `--pr NUMBER`. For an unfamiliar producer, review the compiled lock from the run's workflow revision and supply `--reviewed-lock PATH`. The verifier computes its digest and checks the pinned create-only profile. `reviewed-locks.json` contains the independently reviewed smoke locks. A job-wide comment ID is only a cross-check.
+
+The command checks the attempt horizon against GitHub again before a whole-run result. A changed horizon, inaccessible original or ambiguous assignment keeps the item open. One selected positive issues one exact comment GET. A queued result permits one read-only recheck after the producer finishes.
+
+## Run the offline example
+
+```sh
+python3 check_comment.py --evidence-dir fixtures --tool-call-id toolu_01YFchigJYZMB1qWT3BUf3JR --policy historical --output checks
+python3 check_comment.py --evidence-dir fixtures --tool-call-id toolu_01YFchigJYZMB1qWT3BUf3JR --saved-comment fixtures/status-comment.json --policy historical --output checks
+```
+
+The first invocation advances from the matching saved result. The second returns 2 and holds on the different real comment. Both write separate invocation directories. Running the first with `--policy fresh` leaves the item open with exit 3 because the offline destination is a snapshot.
+
+For your own original folder, supply `assignments.json` with per-attempt source paths, or a small `request.json` with repository, PR, compiled workflow, decimal-string run ID, last attempt, independent assignment, create-only declaration and safe-output states, plus the original files at these names:
+
+```text
+request.json
+attempt-1/agent-session.jsonl
+attempt-1/safe-output-executions.jsonl
+attempt-1/safe-output-items.jsonl
+destination.json
+```
+
+```json
+{"repository":"OWNER/REPO","pr":7,"workflow":".github/workflows/producer.lock.yml","run_id":"123","last_attempt":1,"operation":"create","object":"github.issue_comment","create_only":true,"attempt_states":{"1":"success"},"tool_call_id":"original_task_call"}
+```
+
+Supply each eligible attempt's own original files. Keep absent or unreadable evidence absent. An optional `run.json` or `run-provider.json` can cross-check recorded scope and attempt count. A prepared folder containing `expected-request.json` and `run-evidence.json` is also supported. The command checks all supplied attempt records and recorded file hashes. A saved folder establishes evidence through the declared attempt horizon. Only an online recheck can establish the current horizon. [Original artifact roles and provenance](OWN-EVIDENCE.md)
+
+For identity only, `fixtures/result-comment.json` shows the minimal saved GitHub response. For the separate optional CLI REST importer, `fixtures/synthetic-full-comment.json` includes the full required values. To require exact destination text, give `--expected-body-file` with the independently expected complete UTF-8 GitHub body, including any footer and final newline. A byte match does not assess the truth of its contents. `--producer-origin provider` requires the authenticated producer-archive path.
+
+## Consume the result
+
+Read the final JSON line from your own process and the `note.txt` it identifies. Each invocation under `--output` is new. It contains the report, decision, acquisition facts, subprocess exits and a separate checklist-action receipt. Exit 0 advances the specific item. A different real comment or conflicting writes produce exit 2. Missing or pending evidence holds with exit 3. Invalid inputs return 4. A verifier execution failure can return 70 even if a successful-looking report was already written. Only the separate caller's witnessed action authorizes release work. [Copy the separate CI job](consumer/HANDOFF.md) · [Decision contract](DECISIONS.md)
+
+## Read the evidence
+
+[One-page GitHub mirror](reader/README.md) · [First-party reader](https://tracevity.com/verify-comment/#reports) · [Corrections](https://github.com/independent-product-lab/tracevity-feedback)
+
+## Historical v1.2 integration reference
+
+### Reference scope
 
 [First-use page](https://tracevity.com/verify-comment/) · [Working with original receipts](OWN-EVIDENCE.md) · [Apply the decision to the next job](DECISIONS.md) · [Plain-text interpretation contract](contract.txt)
 

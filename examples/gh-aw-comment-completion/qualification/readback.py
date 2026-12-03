@@ -250,6 +250,8 @@ def build_transport(work, repo, run_id, ids, attempts, permitted_cid):
             "run_attempt": len(attempts),
             "head_sha": HEAD,
             "repository": {"full_name": repo},
+            "event": "workflow_dispatch",
+            "pull_requests": [],
         },
     )
     put(
@@ -519,14 +521,42 @@ def specs(scope):
 
 
 def exercise_consumer(env, dest):
+    assigned = json.loads(env.get("TRUSTED_EXPECTATION_JSON") or "{}")
+    env = {**env, "ASSIGNED_ORIGINAL": assigned.get("tool_call_id") or ""}
     code = run_compiled("verify_comment", "completion", env)
-    directory = dest / f"completion-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}"
-    report = json.loads((directory / "completion-report.v1.json").read_bytes())
-    decision = json.loads((directory / "completion-decision.v1.json").read_bytes())
     outputs = dict(
         line.split("=", 1)
         for line in Path(env["GITHUB_OUTPUT"]).read_text().splitlines()
     )
+    directory = Path(outputs["decision_dir"])
+    invocation = Path(outputs["invocation_dir"])
+    if (
+        invocation.parent != (dest / "comment-checks").resolve()
+        or directory.parent != invocation
+    ):
+        raise RuntimeError(
+            "The official command returned an unrelated invocation directory"
+        )
+    report = json.loads((directory / "completion-report.v1.json").read_bytes())
+    decision = json.loads((directory / "completion-decision.v1.json").read_bytes())
+    witnessed = json.loads((invocation / "checklist-action.json").read_bytes())
+    if (
+        decision["verdict"] != report["verdict"]
+        or decision["report_sha256"]
+        != hashlib.sha256(
+            (directory / "completion-report.v1.json").read_bytes()
+        ).hexdigest()
+    ):
+        raise RuntimeError(
+            "The separate checklist received a decision for a different report"
+        )
+    if (
+        Path(env["GITHUB_STEP_SUMMARY"]).read_text().rstrip()
+        != (invocation / "note.txt").read_text().rstrip()
+    ):
+        raise RuntimeError("The Actions summary differs from the official command note")
+    if witnessed["exit"] != code or str(code) != outputs["checklist_exit"]:
+        raise RuntimeError("The official command's actual checklist exit differs")
     if decision["consumer_exit"] != code or str(code) != outputs["consumer_exit"]:
         raise RuntimeError("Consumer output and actual process exit differ")
     advance = (
@@ -650,7 +680,7 @@ def run_fixture_cases(out, scope):
             if (
                 (report["verdict"], code, actual) != (verdict, desired_code, expected)
                 or report["exit_code"] != code
-                or report["allowed_claim"] not in summary
+                or decision["action"] not in summary
             ):
                 raise RuntimeError(
                     f"{name}: {report['verdict']}, {report['reasons']}, exit {code}, reads {actual}; see {dest}"
@@ -668,7 +698,7 @@ def run_fixture_cases(out, scope):
             specific = {
                 "acknowledged-queue": "QUEUED_ACKNOWLEDGED",
                 "terminal-missing": "INCOMPLETE_RECEIPTS",
-                "ambiguous-task-marker": "ORIGINAL_REQUEST_AMBIGUOUS",
+                "ambiguous-task-marker": "MULTIPLE_ORIGINAL_REQUESTS",
             }
             if name in specific and specific[name] not in report["reasons"]:
                 raise RuntimeError(f"{name}: the underlying reason was lost")
@@ -695,7 +725,7 @@ def run_fixture_cases(out, scope):
                 else None,
                 "destination_gets": reads,
                 "summary": "summary.md",
-                "report": f"completion-{scope['run_id']}-{len(attempts)}/completion-report.v1.json",
+                "report": "received-decision/completion-report.v1.json",
                 "action": decision["action"],
                 "verifier_exit": decision["verifier_exit"],
                 "consumer_exit": code,

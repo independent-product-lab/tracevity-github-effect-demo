@@ -158,16 +158,40 @@ def safe_scope(expect):
     )
 
 
-def member_descriptors(root, number, artifact, jobs, artifacts, repo_path, run_id):
+def member_descriptors(
+    root, number, artifact, jobs, artifacts, repo_path, run_id, diagnostics=None
+):
     job_name, step_name, members = FILES[artifact]
-    jobs = [j for j in jobs if j["name"] == job_name and j.get("run_attempt") == number]
+
+    def record(status, artifact_id=None, member=None):
+        if diagnostics is not None:
+            diagnostics.append(
+                {
+                    "attempt": number,
+                    "archive": artifact,
+                    "archive_id": artifact_id,
+                    "members": [member] if member else list(members.values()),
+                    "status": status,
+                }
+            )
+
+    jobs = [
+        j
+        for j in jobs
+        if j["name"] == job_name
+        and j.get("run_attempt") == number
+        and str(j.get("run_id", run_id)) == str(run_id)
+    ]
     if len(jobs) != 1:
+        record("UPLOAD_JOB_ABSENT_OR_AMBIGUOUS")
         return {}
     uploads = [step for step in jobs[0]["steps"] if step["name"] == step_name]
     if len(uploads) != 1 or uploads[0].get("conclusion") != "success":
+        record("UPLOAD_STEP_ABSENT_OR_INCOMPLETE")
         return {}
     start, end = uploads[0]["started_at"], uploads[0]["completed_at"]
     if not start or not end:
+        record("UPLOAD_WINDOW_UNAVAILABLE")
         return {}
     matches = [
         a
@@ -177,6 +201,7 @@ def member_descriptors(root, number, artifact, jobs, artifacts, repo_path, run_i
         and start <= a["created_at"] <= end
     ]
     if len(matches) != 1:
+        record("ARCHIVE_ABSENT" if not matches else "ARCHIVE_ASSIGNMENT_AMBIGUOUS")
         # A name is not an attempt identifier. Do not borrow another attempt's ZIP.
         return {}
     item = matches[0]
@@ -189,7 +214,10 @@ def member_descriptors(root, number, artifact, jobs, artifacts, repo_path, run_i
         if not 0 < item["size_in_bytes"] <= MAX_ZIP:
             raise Unavailable("DOWNLOAD_FAILED", endpoint)
         blob = api(endpoint, binary=True)
-        if len(blob) > MAX_ZIP or item.get("digest") != "sha256:" + sha256(blob):
+        if item.get("digest") != "sha256:" + sha256(blob):
+            record("ARCHIVE_DIGEST_MISMATCH", item["id"])
+            raise Unavailable("DOWNLOAD_FAILED", endpoint)
+        if len(blob) > MAX_ZIP:
             raise Unavailable("DOWNLOAD_FAILED", endpoint)
         result = {}
         with ZipFile(io.BytesIO(blob)) as archive:
@@ -198,6 +226,7 @@ def member_descriptors(root, number, artifact, jobs, artifacts, repo_path, run_i
                     entry for entry in archive.infolist() if entry.filename == name
                 ]
                 if not infos:
+                    record("MEMBER_ABSENT", item["id"], name)
                     continue
                 if len(infos) != 1 or infos[0].file_size > MAX_MEMBER:
                     raise Unavailable("DOWNLOAD_FAILED", endpoint)
@@ -219,6 +248,7 @@ def member_descriptors(root, number, artifact, jobs, artifacts, repo_path, run_i
         error = Unavailable("DOWNLOAD_FAILED", endpoint)
     except Unavailable as exc:
         error = exc
+    record(error.reason, item["id"])
     return {role: unavailable(artifact, error) for role in members}
 
 
@@ -230,6 +260,9 @@ def acquire(
     job_comment_id=None,
     terminal_state=None,
     attempt_handoffs=None,
+    *,
+    originals_only=False,
+    diagnostics=None,
 ):
     bundle = (
         {key: expect.get(key) for key in ("repository", "workflow", "run_id")}
@@ -300,10 +333,21 @@ def acquire(
             attempt = {"number": number, "state": state}
             if number == expect["last_attempt"] and job_comment_id:
                 attempt["job_comment_id"] = int(job_comment_id)
-            for name in FILES:
+            for name in ("agent",) if originals_only else FILES:
                 attempt.update(
                     member_descriptors(
-                        root, number, name, jobs, artifacts, repo_path, expect["run_id"]
+                        root,
+                        number,
+                        name,
+                        jobs,
+                        artifacts,
+                        repo_path,
+                        expect["run_id"],
+                        **(
+                            {"diagnostics": diagnostics}
+                            if diagnostics is not None
+                            else {}
+                        ),
                     )
                 )
             if number > 1 and "session" not in attempt and attempt_handoffs is not None:
@@ -458,9 +502,12 @@ def authenticated_comment(endpoint):
         data = api(endpoint.removeprefix("https://api.github.com/"), binary=True)
     except Unavailable as error:
         if error.reason in ("HTTP_401", "HTTP_403", "HTTP_404", "RATE_LIMITED"):
-            status = {"HTTP_401": 401, "HTTP_403": 403, "HTTP_404": 404, "RATE_LIMITED": 429}[
-                error.reason
-            ]
+            status = {
+                "HTTP_401": 401,
+                "HTTP_403": 403,
+                "HTTP_404": 404,
+                "RATE_LIMITED": 429,
+            }[error.reason]
             raise HTTPError(
                 endpoint, status, "GitHub GET unavailable", {}, None
             ) from None
@@ -499,7 +546,9 @@ def main(argv=None):
     acquisition.add_argument("--from-file", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument(
-        "--binding-out", type=Path, help="Write the digest of the exact bytes passed to the evaluator"
+        "--binding-out",
+        type=Path,
+        help="Write the digest of the exact bytes passed to the evaluator",
     )
     parser.add_argument("--summary", type=Path, required=True)
     # Even invalid arguments can carry a usable pair of output paths.
@@ -578,7 +627,13 @@ def main(argv=None):
             expected.write_bytes(serialized)
             if args.binding_out:
                 with args.binding_out.open("x", encoding="utf-8") as receipt:
-                    json.dump({"schema_version": "1", "expectation_sha256": sha256(serialized)}, receipt)
+                    json.dump(
+                        {
+                            "schema_version": "1",
+                            "expectation_sha256": sha256(serialized),
+                        },
+                        receipt,
+                    )
             (root / "bundle.json").write_text(json.dumps(bundle))
             command = [
                 "--profile",

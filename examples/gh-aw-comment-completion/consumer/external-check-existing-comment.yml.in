@@ -1,0 +1,162 @@
+name: Check an existing comment and apply its release decision
+on:
+  workflow_dispatch:
+    inputs:
+      run_url:
+        description: Public Actions run URL of the supported producer
+        required: true
+        type: string
+      pr_number:
+        description: Independently assigned PR number
+        required: true
+        type: number
+      original_call_id:
+        description: Independently assigned original tool call ID (omit to use a trusted producer handoff)
+        required: false
+        type: string
+      reviewed_lock_path:
+        description: Optional independently reviewed .github/workflows/NAME.lock.yml in the caller repository at this workflow revision
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      run_url:
+        description: Public Actions run URL of the supported producer
+        required: true
+        type: string
+      pr_number:
+        description: Independently assigned PR number
+        required: true
+        type: number
+      original_call_id:
+        description: Independently assigned original tool call ID (omit to use a trusted producer handoff)
+        required: false
+        type: string
+      reviewed_lock_path:
+        description: Optional independently reviewed .github/workflows/NAME.lock.yml in the caller repository at this workflow revision
+        required: false
+        type: string
+permissions: {}
+jobs:
+  verify_comment:
+    name: Check the existing workflow
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    outputs:
+      advance_allowed: ${{ steps.completion.outputs.advance_allowed }}
+      action: ${{ steps.completion.outputs.action }}
+      verifier_exit: ${{ steps.completion.outputs.verifier_exit }}
+      consumer_exit: ${{ steps.completion.outputs.consumer_exit }}
+      verdict: ${{ steps.completion.outputs.verdict }}
+      reasons: ${{ steps.completion.outputs.reasons }}
+      invocation_id: ${{ steps.completion.outputs.invocation_id }}
+      decision_sha256: ${{ steps.completion.outputs.decision_sha256 }}
+    steps:
+      - name: Check out the reviewed local verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: independent-product-lab/tracevity-github-effect-demo
+          ref: __TRACEVITY_DEMO_REVISION__
+          persist-credentials: false
+          sparse-checkout: examples/gh-aw-comment-completion
+      - name: Verify the selected original and witness the local checklist
+        id: completion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.run_url }}
+          EXPECTED_PR: ${{ inputs.pr_number }}
+          ORIGINAL_CALL_ID: ${{ inputs.original_call_id }}
+          REVIEWED_LOCK_PATH: ${{ inputs.reviewed_lock_path }}
+          REVIEWED_REVISION: ${{ github.workflow_sha }}
+        run: |
+          set -- --run-url "$SOURCE_RUN" --pr "$EXPECTED_PR"
+          if [[ -n "$ORIGINAL_CALL_ID" ]]; then set -- "$@" --tool-call-id "$ORIGINAL_CALL_ID"; fi
+          if [[ -n "$REVIEWED_LOCK_PATH" ]]; then
+            lock="$RUNNER_TEMP/reviewed-producer.lock.yml"
+            if [[ "$REVIEWED_LOCK_PATH" =~ ^\.github/workflows/[A-Za-z0-9_.-]+\.lock\.ya?ml$ ]]; then
+              if gh api --method GET -H 'Accept: application/vnd.github.raw+json' \
+                "repos/$GITHUB_REPOSITORY/contents/$REVIEWED_LOCK_PATH" \
+                -f "ref=$REVIEWED_REVISION" > "$lock.part"; then mv "$lock.part" "$lock"; fi
+            fi
+            set -- "$@" --reviewed-lock "$lock"
+          fi
+          python3 examples/gh-aw-comment-completion/check_comment.py \
+            "$@" \
+            --policy fresh --producer-origin provider --output "$RUNNER_TEMP/comment-checks"
+      - name: Preserve the decision for the separate job
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: completion-report-${{ github.run_attempt }}
+          path: ${{ steps.completion.outputs.decision_dir }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve the first process result and its note
+        if: ${{ always() && steps.completion.outputs.invocation_dir != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: own-invocation-${{ github.run_attempt }}
+          path: |
+            ${{ steps.completion.outputs.invocation_dir }}/result.json
+            ${{ steps.completion.outputs.invocation_dir }}/checklist-action.json
+            ${{ steps.completion.outputs.invocation_dir }}/note.txt
+          if-no-files-found: error
+          retention-days: 7
+  release_checklist:
+    name: Apply the decision to a disposable release checklist
+    needs: [verify_comment]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    env:
+      DECISION_RESULT: ${{ needs.verify_comment.result }}
+      ADVANCE_OUTPUT: ${{ needs.verify_comment.outputs.advance_allowed }}
+      CONSUMER_EXIT_OUTPUT: ${{ needs.verify_comment.outputs.consumer_exit }}
+      INVOCATION_ID: ${{ needs.verify_comment.outputs.invocation_id }}
+      DECISION_SHA256: ${{ needs.verify_comment.outputs.decision_sha256 }}
+    steps:
+      - name: Check out the reviewed checklist caller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: independent-product-lab/tracevity-github-effect-demo
+          ref: __TRACEVITY_DEMO_REVISION__
+          persist-credentials: false
+          sparse-checkout: examples/gh-aw-comment-completion
+      - name: Download this attempt's decision
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: completion-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/received-decision
+      - name: Advance the release checklist
+        id: advance
+        if: ${{ success() && needs.verify_comment.result == 'success' && needs.verify_comment.outputs.advance_allowed == 'true' && needs.verify_comment.outputs.consumer_exit == '0' }}
+        run: |
+          python3 examples/gh-aw-comment-completion/checklist.py \
+            --decision-dir "$RUNNER_TEMP/received-decision" \
+            --state "$RUNNER_TEMP/release-checklist.json" --receipt "$RUNNER_TEMP/checklist-action.json"
+      - name: Record the held release checklist
+        id: hold
+        if: ${{ always() && steps.advance.outcome == 'skipped' }}
+        env:
+          ADVANCE_OUTPUT: "false"
+        run: |
+          python3 examples/gh-aw-comment-completion/checklist.py \
+            --decision-dir "$RUNNER_TEMP/received-decision" \
+            --state "$RUNNER_TEMP/release-checklist.json" --receipt "$RUNNER_TEMP/checklist-action.json"
+      - name: Preserve the resulting checklist and action receipt
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-checklist-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/release-checklist.json
+            ${{ runner.temp }}/checklist-action.json
+          if-no-files-found: error
+          retention-days: "7"
