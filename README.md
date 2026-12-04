@@ -5,15 +5,15 @@
 Download the **release asset** and its checksum with Python 3.11 or newer available. The release ZIP contains the runnable command, native fixtures, generated reports and licenses.
 
 ```sh
-release=https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/gh-aw-comment-completion-v1.3.2
-curl -fsSLO "$release/tracevity-comment-completion-v1.3.2.zip" &&
+release=https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/gh-aw-comment-completion-v1.3.3
+curl -fsSLO "$release/tracevity-comment-completion-v1.3.3.zip" &&
 curl -fsSLO "$release/SHA256SUMS" &&
 shasum -a 256 -c SHA256SUMS &&
-python3 -m zipfile -e tracevity-comment-completion-v1.3.2.zip . &&
-cd tracevity-comment-completion-v1.3.2
+python3 -m zipfile -e tracevity-comment-completion-v1.3.3.zip . &&
+cd tracevity-comment-completion-v1.3.3
 ```
 
-For your own run, use the original call ID assigned by the task. The command reads a supported GitHub Actions run with an authenticated GitHub CLI. If the task supplied a marker, replace `--tool-call-id "$ORIGINAL_CALL_ID"` with `--marker "$ASSIGNED_MARKER"`.
+For your own run, select the original Copilot tool call using the task assignment. The [supported producers and ID lookup](examples/gh-aw-comment-completion/README.md#find-the-original-request) cover the gh-aw 1.4.2 create-only profile and one reviewed Smoke Chroot lock compiled with gh-aw 1.4.5. The command reads a supported GitHub Actions run with an authenticated GitHub CLI. If the task supplied a marker, replace `--tool-call-id "$ORIGINAL_CALL_ID"` with `--marker "$ASSIGNED_MARKER"`.
 
 ```sh
 python3 check_comment.py --run-url "${RUN_URL:?Set RUN_URL to your GitHub Actions run URL}" --tool-call-id "${ORIGINAL_CALL_ID:?Set ORIGINAL_CALL_ID from your independent task assignment}" --policy fresh --output checks

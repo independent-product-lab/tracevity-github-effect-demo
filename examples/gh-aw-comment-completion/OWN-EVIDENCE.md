@@ -2,7 +2,7 @@ The v1.3 command accepts the original folder directly. Use `python3 check_commen
 
 # Check a second workflow from its original files
 
-This path checks a new top-level PR conversation comment created by gh-aw 1.4.2 through native `safeoutputs-add_comment`. Python 3.11+ and the downloaded standalone example are sufficient for saved evidence. The original producer owns the write. The example uses local files and a disposable checklist.
+This path checks a new top-level PR conversation comment created by a [reviewed gh-aw producer](README.md#reviewed-producer-compatibility) through native `safeoutputs-add_comment`. Python 3.11+ and the downloaded standalone example are sufficient for saved evidence. The original producer owns the write. The example uses local files and a disposable checklist.
 
 ## Obtain and assign the originals
 
