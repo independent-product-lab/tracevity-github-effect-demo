@@ -1,7 +1,8 @@
 {
   "github/gh-aw-firewall": {
     ".github/workflows/smoke-chroot.lock.yml": [
-      "c612503ebf6e640b846fde27c7b70c6ebd0e5531fedd171b8c7c151cd175035e"
+      "c612503ebf6e640b846fde27c7b70c6ebd0e5531fedd171b8c7c151cd175035e",
+      "72a4ab46772d06c568b2740f75ee62bac67ea0d8750d974e087b8578999f25b9"
     ],
     ".github/workflows/smoke-copilot.lock.yml": [
       "6d06985eced301b4856136a33d2566c2456210eae791e78c1354b84a0225096e"

@@ -1,10 +1,10 @@
 # Check one promised GitHub PR comment
 
-The supported producer is gh-aw 1.4.2 using create-only safe outputs for a new top-level PR conversation comment. The official command runs the existing selector, receipt verifier, declared policy and a separate disposable checklist process. It requires Python 3.11 or newer. The offline path uses the Python standard library.
+Use this check with the reviewed gh-aw 1.4.2 create-only profile or the specific gh-aw 1.4.5 Smoke Chroot lock listed below. The selected operation must create a new top-level PR conversation comment. The official command runs the existing selector, receipt verifier, declared policy and a separate disposable checklist process. It requires Python 3.11 or newer. The offline path uses the Python standard library.
 
 ## Check my workflow
 
-From the extracted [release bundle](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/tag/gh-aw-comment-completion-v1.3.2), run:
+From the extracted [release bundle](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/tag/gh-aw-comment-completion-v1.3.3), run:
 
 ```sh
 python3 check_comment.py --run-url "${RUN_URL:?Set RUN_URL to your GitHub Actions run URL}" --tool-call-id "${ORIGINAL_CALL_ID:?Set ORIGINAL_CALL_ID from your independent task assignment}" --policy fresh --output checks
@@ -12,9 +12,24 @@ python3 check_comment.py --run-url "${RUN_URL:?Set RUN_URL to your GitHub Action
 
 Use a normal `https://github.com/OWNER/REPO/actions/runs/NUMBER` URL and an independent task assignment. With the owned producer, the command can read the recorded assignment from its attempt-bound handoff when the workflow lock is reviewed. An existing producer can supply an original call ID, an exact preassigned first-line `--marker`, or an independently predeclared `--request-body-sha256`. Without an assignment the command lists eligible original calls, holds the checklist open, and performs zero destination reads. To force discovery even when a task handoff is available, use `--list-requests`. Use the task owner's assignment to choose among them.
 
-The online path uses `gh api` with GET. The credential needs read access to Actions runs, jobs, artifacts and repository contents. It also needs read access to the PR and selected issue comment. Public Actions artifact downloads can require a signed-in reader. The command reads the run's PR association or attempts to resolve the exact run commit to a PR. If GitHub cannot identify one, add the assigned `--pr NUMBER`. For an unfamiliar producer, review the compiled lock from the run's workflow revision and supply `--reviewed-lock PATH`. The verifier computes its digest and checks the pinned create-only profile. `reviewed-locks.json` contains the independently reviewed smoke locks. A job-wide comment ID is only a cross-check.
+The online path uses `gh api` with GET. The credential needs read access to Actions runs, jobs, artifacts and repository contents. It also needs read access to the PR and selected issue comment. Public Actions artifact downloads can require a signed-in reader. The command reads the run's PR association or attempts to resolve the exact run commit to a PR. If GitHub cannot identify one, add the assigned `--pr NUMBER`. For an unfamiliar 1.4.2 producer, review the compiled lock from the run's workflow revision and supply `--reviewed-lock PATH`. The verifier computes its digest and checks the pinned create-only profile. `reviewed-locks.json` contains the independently reviewed smoke locks. A job-wide comment ID is only a cross-check.
 
 The command checks the attempt horizon against GitHub again before a whole-run result. A changed horizon, inaccessible original or ambiguous assignment keeps the item open. One selected positive issues one exact comment GET. A queued result permits one read-only recheck after the producer finishes.
+
+## Find the original request
+
+Run `--list-requests` on the Actions run when the assignment gives you a description instead of a call ID. It lists eligible producer requests and leaves the checklist open without reading a destination comment. Match the assignment to the original Copilot session. In an `assistant.message` record, look for the assigned `safeoutputs-add_comment` entry in `data.toolRequests` and read its `toolCallId`. The corresponding `tool.execution_start` carries the same ID. The queued safe-output ID and GitHub's numeric comment ID identify later steps. If multiple requests fit, ask the task owner for the intended one.
+
+## Reviewed producer compatibility
+
+| Producer | Accepted workflow |
+| --- | --- |
+| gh-aw 1.4.2 | The existing reviewed create-only profile and an independently reviewed matching lock. The reference compiler and consumer fixtures remain at this version. |
+| gh-aw 1.4.5 | Only `github/gh-aw-firewall` at `.github/workflows/smoke-chroot.lock.yml` with SHA-256 `72a4ab46772d06c568b2740f75ee62bac67ea0d8750d974e087b8578999f25b9`. A different lock, repository, workflow path or compiler requires a new review. |
+
+The two Smoke Chroot locks pin Copilot 1.0.101, the same MCP gateway and the same add-comment configuration. Their setup revisions contain identical add-comment, execution and handler code. The newer safe-output manifest also handles replies and other result shapes. The verifier independently checks a top-level create request, its execution URL, item receipt and exact GitHub destination. A changed or unreviewed 1.4.5 lock withholds the result before any comment read, including when supplied with `--reviewed-lock`. [Reviewed workflow](https://github.com/github/gh-aw-firewall/blob/5dbbade76ca5c38abe8f8492ae28a2ae993b6d1b/.github/workflows/smoke-chroot.lock.yml) · [Pinned upstream comparison](https://github.com/github/gh-aw-actions/compare/d7852d91d5d1d13e7848771edab8bd1792a08651...a83eaf07e756a15e65f669eb32d00787cf5a2569)
+
+The completion-report profile identifies the stable evaluator contract. The online acquisition receipt records the producer's actual `workflow_compiler`, reviewed lock digest and workflow revision. The saved example has its original historical evidence window.
 
 ## Run the offline example
 
@@ -73,7 +88,7 @@ From this example directory, run `python3 offline.py --out-dir results` to obser
 
 [Run the offline example](#run-the-offline-example) · [Verify an existing workflow](#verify-an-existing-workflow)
 
-**Supported request.** create one new, top-level PR conversation comment with the Copilot deferred `safeoutputs-add_comment` profile exercised on gh-aw 1.4.2. It uses the original session and both safe-output receipt files. An OpenTelemetry export is optional. Inline review comments, edits and status-comment reuse require a different check.
+**Supported request.** create one new, top-level PR conversation comment with the Copilot deferred `safeoutputs-add_comment` profile exercised on the reviewed producers above. It uses the original session and both safe-output receipt files. An OpenTelemetry export is optional. Inline review comments, edits and status-comment reuse require a different check.
 
 ## Run the offline example
 
@@ -140,7 +155,7 @@ The example marker can repeat on a rerun. Selection reads only the current attem
 From a new directory, clone the reference tag and vendor its verifier and example workflow into a separate local Git repository. Use the pinned gh-aw v1.4.2 compiler and an authenticated GitHub CLI reader. These commands compile and exercise the steps locally. They create no issue or pull request comment.
 
 ```sh
-git clone --depth 1 --branch gh-aw-comment-completion-v1.3.2 \
+git clone --depth 1 --branch gh-aw-comment-completion-v1.3.3 \
   https://github.com/independent-product-lab/tracevity-github-effect-demo.git reference
 git init consumer
 example=examples/gh-aw-comment-completion
@@ -154,7 +169,7 @@ python3 -m unittest discover -s "$example" -v
 python3 "$example/qualification/readback.py" --out-dir ../readback
 ```
 
-The [hosted read-only workflow](https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/gh-aw-comment-completion-v1.3.2/.github/workflows/comment-completion-readback.yml) exercises the same command. Its original-run report identifies whether the runner could read the historical Actions archives and exact GitHub comment. The remaining cases use controlled producer inputs with two existing public comments on the same PR, including reversed candidate order and incomplete or conflicting receipt histories. Only the selected positive cases permit a real comment GET. Each case saves its exit, endpoints, JSON verdict and Markdown summary. A runner with restricted access to the original archives preserves its acquisition failure separately.
+The [hosted read-only workflow](https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/gh-aw-comment-completion-v1.3.3/.github/workflows/comment-completion-readback.yml) exercises the same command. Its original-run report identifies whether the runner could read the historical Actions archives and exact GitHub comment. The remaining cases use controlled producer inputs with two existing public comments on the same PR, including reversed candidate order and incomplete or conflicting receipt histories. Only the selected positive cases permit a real comment GET. Each case saves its exit, endpoints, JSON verdict and Markdown summary. A runner with restricted access to the original archives preserves its acquisition failure separately.
 
 ### Map original artifacts to a run
 

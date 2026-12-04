@@ -36,6 +36,29 @@ def zip_rows(members):
 
 
 class RunnerTests(unittest.TestCase):
+    def test_compiler_145_requires_registered_bytes_and_exact_origin(self):
+        repo, path = runner.SMOKE_WORKFLOW
+        newer = LOCK.replace(b"v1.4.2", b"v1.4.5").replace(
+            runner.SETUP.encode(), runner.SMOKE_145_SETUP.encode()
+        )
+        self.assertEqual(runner.pinned_create_compiler(LOCK), "v1.4.2")
+        self.assertFalse(runner.pinned_create_profile(newer, repo, path))
+        with patch.object(runner, "registered_lock", return_value=True) as registered:
+            self.assertEqual(runner.pinned_create_compiler(newer, repo, path), "v1.4.5")
+            registered.assert_called_once_with(repo, path, runner.sha256(newer))
+            self.assertFalse(runner.pinned_create_profile(newer, "other/repo", path))
+            self.assertFalse(runner.pinned_create_profile(newer, repo, LOCK_PATH))
+            self.assertFalse(runner.pinned_create_profile(newer.replace(
+                runner.SMOKE_145_SETUP.encode(), runner.SETUP.encode()
+            ), repo, path))
+            self.assertFalse(runner.pinned_create_profile(newer.replace(
+                b"v1.4.5", b"v1.4.6"
+            ), repo, path))
+
+    def test_unreadable_compiled_profile_remains_unsupported(self):
+        self.assertFalse(runner.pinned_create_profile(b""))
+        self.assertFalse(runner.pinned_create_profile(b"not metadata"))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

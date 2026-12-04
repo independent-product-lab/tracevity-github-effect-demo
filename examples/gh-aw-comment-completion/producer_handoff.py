@@ -80,7 +80,7 @@ def validate_handoff(
 
 def write_handoff(path, scope, revision, marker, state, expected):
     lock = Path(scope["workflow"]).read_bytes()
-    if not downstream.pinned_create_profile(lock):
+    if not downstream.pinned_create_profile(lock, scope["repository"], scope["workflow"]):
         verify.invalid(
             "The checked-out workflow is outside the supported create-only profile."
         )

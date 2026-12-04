@@ -19,6 +19,8 @@ import verify
 
 PROFILE = verify.PROFILE
 SETUP = "d7852d91d5d1d13e7848771edab8bd1792a08651"
+SMOKE_145_SETUP = "a83eaf07e756a15e65f669eb32d00787cf5a2569"
+SMOKE_WORKFLOW = ("github/gh-aw-firewall", ".github/workflows/smoke-chroot.lock.yml")
 GATEWAY = "ghcr.io/github/gh-aw-mcpg:v0.5.16@sha256:cd50cfae3acce5985985aee3964902c9358dcc809f1b68b8168cfe29b761b059"
 FILES = {
     "agent": ("agent", "Upload agent artifacts", {"session": "agent-session.jsonl"}),
@@ -108,21 +110,43 @@ def unavailable(name, error):
     }
 
 
-def pinned_create_profile(lock):
-    """Accept only the reviewed compiler, engine, handlers and add-comment modes."""
+def registered_lock(repository, workflow, digest):
+    registry = json.loads(Path(__file__).with_name("reviewed-locks.json").read_bytes())
+    return digest in registry.get(repository, {}).get(workflow, [])
+
+
+def pinned_create_compiler(lock, repository=None, workflow=None):
+    """Return the compiler for a supported producer without trusting its version alone."""
+    try:
+        return _match_create_compiler(lock, repository, workflow)
+    except (UnicodeDecodeError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return None
+
+
+def _match_create_compiler(lock, repository, workflow):
     lines = lock.decode().splitlines()
     metadata = json.loads(lines[0].removeprefix("# gh-aw-metadata: "))
     manifest = json.loads(lines[1].removeprefix("# gh-aw-manifest: "))
+    compiler = metadata.get("compiler_version")
+    if compiler == "v1.4.2":
+        setup = SETUP
+    elif (
+        compiler == "v1.4.5"
+        and (repository, workflow) == SMOKE_WORKFLOW
+        and registered_lock(repository, workflow, sha256(lock))
+    ):
+        setup = SMOKE_145_SETUP
+    else:
+        return None
     if (
-        metadata.get("compiler_version") != "v1.4.2"
-        or metadata.get("engine_versions") != {"copilot": "1.0.101"}
+        metadata.get("engine_versions") != {"copilot": "1.0.101"}
         or not any(
-            a["repo"] == "github/gh-aw-actions/setup" and a["sha"] == SETUP
+            a["repo"] == "github/gh-aw-actions/setup" and a["sha"] == setup
             for a in manifest["actions"]
         )
         or not any(a.get("pinned_image") == GATEWAY for a in manifest["containers"])
     ):
-        return False
+        return None
     prefix = "          GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "
     configs = [
         json.loads(json.loads(line[len(prefix) :]))
@@ -130,15 +154,21 @@ def pinned_create_profile(lock):
         if line.startswith(prefix)
     ]
     if len(configs) != 1:
-        return False
+        return None
     cfg = configs[0].get("add_comment")
     # No mutation of existing records through replace-older or a status target.
     # The verifier also checks the particular request for update/reuse arguments.
-    return (
+    if (
         isinstance(cfg, dict)
         and set(cfg) <= {"max", "hide_older_comments", "target"}
         and cfg.get("target", "*") in {"*", "triggering"}
-    )
+    ):
+        return compiler
+    return None
+
+
+def pinned_create_profile(lock, repository=None, workflow=None):
+    return pinned_create_compiler(lock, repository, workflow) is not None
 
 
 def safe_scope(expect):
@@ -290,7 +320,8 @@ def acquire(
         lock_path = f"{repo_path}/contents/{expect['workflow']}?ref={ref}"
         lock = base64.b64decode(api(lock_path)["content"])
         bundle["create_only"] = (
-            pinned_create_profile(lock) and sha256(lock) == trusted_digest
+            pinned_create_profile(lock, expect["repository"], expect["workflow"])
+            and sha256(lock) == trusted_digest
         )
         if not bundle["create_only"] or run["run_attempt"] != expect["last_attempt"]:
             return bundle

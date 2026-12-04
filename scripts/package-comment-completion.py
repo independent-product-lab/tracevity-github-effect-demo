@@ -7,8 +7,8 @@ from pathlib import Path
 import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-TAG = "gh-aw-comment-completion-v1.3.2"
-NAME = "tracevity-comment-completion-v1.3.2"
+TAG = "gh-aw-comment-completion-v1.3.3"
+NAME = "tracevity-comment-completion-v1.3.3"
 SOURCE = "examples/gh-aw-comment-completion/"
 REPO = Path(__file__).resolve().parents[1]
 CASES = ("saved", "saved-current", "wrong", "fresh", "pending", "terminal-missing",
@@ -122,6 +122,11 @@ def main():
     manifest = {
         "schema_version": "1", "example_tag": TAG, "source": rev,
         "gh_aw_compiler": "1.4.2", "profile": "gh-aw-1.4.2-add-comment",
+        "additional_reviewed_producers": [{
+            "compiler": "1.4.5", "repository": "github/gh-aw-firewall",
+            "workflow": ".github/workflows/smoke-chroot.lock.yml",
+            "lock_sha256": "72a4ab46772d06c568b2740f75ee62bac67ea0d8750d974e087b8578999f25b9",
+        }],
         "python": "3.11+", "standalone_verifier_sha256": digest(files["verify.py"]),
         "report_schema": "completion-report.v1", "decision_schema": "completion-decision.v1",
         "cli_package": "0.5.14", "standalone_requires_cli_package": False, "inspector_gate_engine": "0.5.10",

@@ -421,15 +421,16 @@ def online(spec, scratch, audit):
             "content"
         ]
     )
-    if not downstream.pinned_create_profile(lock):
+    digest = verify.digest(lock)
+    compiler = downstream.pinned_create_compiler(lock, repo, scope["workflow"])
+    if not compiler:
         verify.stop(
             "UNSUPPORTED",
             "CREATE_MODE_UNVERIFIED",
-            "The compiled workflow is outside the supported gh-aw 1.4.2 create-only profile.",
+            "This compiled workflow is outside the reviewed create-only producers. Check the compiler, repository, workflow path and SHA-256 in the published compatibility note.",
         )
-    digest = verify.digest(lock)
-    registry = load(Path(__file__).with_name("reviewed-locks.json"))
-    known = digest in registry.get(repo, {}).get(scope["workflow"], [])
+    audit["workflow_compiler"] = compiler
+    known = downstream.registered_lock(repo, scope["workflow"], digest)
     if spec.get("reviewed_lock"):
         known = verify.digest(verify.read(Path(spec["reviewed_lock"]))) == digest
     if not known:
