@@ -15,7 +15,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: tracevity-public-effect-${{ github.repository }}
+  group: ipl-tracevity-demo-comments
   cancel-in-progress: false
 
 jobs:
