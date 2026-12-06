@@ -14,6 +14,8 @@ permissions:
   pull-requests: read
   actions: read
 concurrency:
+  group: ipl-tracevity-demo-comments
+  cancel-in-progress: false
   job-discriminator: ${{ github.run_id }}
 engine:
   id: copilot
