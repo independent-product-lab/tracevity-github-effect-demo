@@ -3,7 +3,7 @@
   "fixture": "offline-effect-v0.1",
   "synthetic": true,
   "python": "3.11–3.14",
-  "cli": "tracevity==0.5.10",
+  "cli": "tracevity==0.5.15",
   "archive": "https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/offline-fixture-v0.1/tracevity-offline-effect-v0.1.zip",
   "checksum": "https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/offline-fixture-v0.1/SHA256SUMS",
   "sha256": "f2d5461769d26a83a743a0c12e7afaf1193c47966800717c99ec8baf9f4614f4",
