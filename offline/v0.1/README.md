@@ -1,6 +1,6 @@
 # Verify one synthetic tool call offline
 
-1. In a clean directory, use Python 3.11–3.14 and install `tracevity==0.5.10` from [PyPI](https://pypi.org/project/tracevity/0.5.10/), preferably in an isolated environment.
+1. In a clean directory, use Python 3.11–3.14 and install `tracevity==0.5.15` from [PyPI](https://pypi.org/project/tracevity/0.5.15/), preferably in an isolated environment.
 2. Download the [fixture ZIP](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/offline-fixture-v0.1/tracevity-offline-effect-v0.1.zip) and the [checksum](https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/offline-fixture-v0.1/SHA256SUMS). Verify the ZIP with `sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS` on macOS.
 3. Extract the ZIP. From the `tracevity-offline-effect-v0.1` directory, run:
 

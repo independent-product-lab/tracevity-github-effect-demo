@@ -2,13 +2,15 @@
 
 [Check my workflow](https://tracevity.com/verify-comment/#workflow) · [Run the offline example](https://tracevity.com/verify-comment/#offline) · [Read the evidence on Tracevity](https://tracevity.com/verify-comment/#reports) · [Pinned GitHub reader](https://github.com/independent-product-lab/tracevity-github-effect-demo/blob/8acebd8acbda5ce1dddb72d3a9c0db079b6b1b3c/examples/gh-aw-comment-completion/reader/README.md) · [Raw evidence text](https://raw.githubusercontent.com/independent-product-lab/tracevity-github-effect-demo/8acebd8acbda5ce1dddb72d3a9c0db079b6b1b3c/examples/gh-aw-comment-completion/reader/evidence.txt)
 
+The [Tracevity CLI on PyPI](https://pypi.org/project/tracevity/0.5.15/) is version **0.5.15**. Run `tracevity verify-comment` to print the trusted ZIP address and expected SHA-256 digest. The standalone **v1.3.3** comment kit works without installing the CLI.
+
 Download the **release asset** and its checksum with Python 3.11 or newer available. The release ZIP contains the runnable command, native fixtures, generated reports and licenses.
 
 ```sh
 release=https://github.com/independent-product-lab/tracevity-github-effect-demo/releases/download/gh-aw-comment-completion-v1.3.3
 curl -fsSLO "$release/tracevity-comment-completion-v1.3.3.zip" &&
 curl -fsSLO "$release/SHA256SUMS" &&
-shasum -a 256 -c SHA256SUMS &&
+if command -v sha256sum >/dev/null; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi &&
 python3 -m zipfile -e tracevity-comment-completion-v1.3.3.zip . &&
 cd tracevity-comment-completion-v1.3.3
 ```
@@ -71,7 +73,7 @@ To apply the check to an export you already have, follow the [own-trace quicksta
 4. Enter the issue number.
 5. Download the workflow artifact after the job completes.
 
-The workflow installs `tracevity==0.5.10` from public PyPI and `mlflow-tracing==3.15.2`. It does not check out or access Tracevity's private source repository. Its only write authority is the repository-scoped `GITHUB_TOKEN`, with `contents: read` and `issues: write`. It runs only by explicit `workflow_dispatch`; untrusted fork pull requests never receive the write-enabled job.
+The historical immediate-write workflow pins `tracevity==0.5.10` for reproducibility from public PyPI and `mlflow-tracing==3.15.2`. It does not check out or access Tracevity's private source repository. Its only write authority is the repository-scoped `GITHUB_TOKEN`, with `contents: read` and `issues: write`. It runs only by explicit `workflow_dispatch`; untrusted fork pull requests never receive the write-enabled job.
 
 ## Expected outcomes
 
@@ -101,7 +103,9 @@ Never adapt this repository by posting private prompts, credentials, source code
 
 ## Versions
 
-- Tracevity CLI: `0.5.10`
+- [Current Tracevity CLI](https://tracevity.com/cli/) `0.5.15`
+- Standalone comment kit `v1.3.3`
+- Historical immediate-write reference and engine compatibility version `0.5.10`
 - MLflow Tracing: `3.15.2`
 - OTLP HTTP exporter: `1.44.0`
 - Inspection Manifest: `0.2`

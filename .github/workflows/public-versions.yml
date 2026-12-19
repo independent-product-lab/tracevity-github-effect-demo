@@ -1,0 +1,22 @@
+name: Public installation instructions
+on:
+  pull_request:
+    paths:
+      - README.md
+      - offline/v0.1/**
+      - scripts/check-versions.py
+      - .github/workflows/public-versions.yml
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -I scripts/check-versions.py
